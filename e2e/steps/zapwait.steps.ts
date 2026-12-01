@@ -74,3 +74,53 @@ Then('the zap wait is gone', async ({ world }) => {
   await expect(world.page.getByTestId('zap-wait')).toHaveCount(0);
   await expect(world.page.getByTestId('held-frame')).toBeHidden();
 });
+
+/**
+ * WebKit's autoplay policy, reproduced in Chromium: no native autoplay, and `play()` is refused with `NotAllowedError`
+ * unless a key press is on the stack; once an element has played inside a key press it is
+ * unlocked for good (what Safari does). Installed as an init script so it applies to the
+ * relaunch that follows. The provider/browser misbehaving is not a user action.
+ */
+Given('the browser refuses to autoplay outside a key press', async ({ world }) => {
+  await world.page.addInitScript(() => {
+    let inGesture = false;
+    window.addEventListener(
+      'keydown',
+      () => {
+        inGesture = true;
+        setTimeout(() => {
+          inGesture = false;
+        }, 0);
+      },
+      true,
+    );
+    // Safari also ignores the `autoplay` attribute for media with sound; Chromium would honour it
+    // natively (no `play()` call to refuse), which on a fast build raced past the policy.
+    Object.defineProperty(HTMLMediaElement.prototype, 'autoplay', {
+      configurable: true,
+      get: () => false,
+      set: () => undefined,
+    });
+    const unlocked = new WeakSet<HTMLMediaElement>();
+    const original = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement): Promise<void> {
+      if (inGesture) unlocked.add(this);
+      if (!unlocked.has(this)) {
+        return Promise.reject(
+          new DOMException('The request is not allowed by the user agent.', 'NotAllowedError'),
+        );
+      }
+      return original.call(this);
+    };
+  });
+});
+
+Then('the zap wait says {string}', async ({ world }, label: string) => {
+  await expect(world.page.getByTestId('runway-label')).toHaveText(label, { timeout: 30_000 });
+});
+
+Then('the picture is playing', async ({ world }) => {
+  await expect(world.page.getByTestId('video-surface')).toHaveAttribute('data-state', 'Playing', {
+    timeout: 30_000,
+  });
+});

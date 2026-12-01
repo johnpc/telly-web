@@ -10,7 +10,7 @@
 // Imported on first use.
 import type Hls from 'hls.js';
 import type { LoadOptions } from '../engine/PlayerEngine';
-import { attachBufferGate } from '../gate/bufferGate';
+import { attachBufferGate } from '../gate/gateWiring';
 import { AUDIO_PREFIX, indexOfId, LEVEL_PREFIX, TEXT_PREFIX } from './hlsTracks';
 import { wireHls } from './hlsWiring';
 import { NO_TRACKS, type TrackSnapshot } from '../engine/trackModels';

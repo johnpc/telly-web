@@ -24,8 +24,10 @@ export type ZapWaitView =
 
 const HIDDEN: ZapWaitView = { kind: 'Hidden' };
 
-/** "Buffering · 3 s of 6 s" while a gate counts its runway; a bare "Buffering…" before one is attached. */
+/** "Buffering · 3 s of 6 s" while a gate counts its runway; a bare "Buffering…" before one is attached;
+ *  "Press OK to play" when the runway is there but the browser refused `play()` without a gesture (Safari). */
 export function runwayLabel(runway: RunwayProgress): string {
+  if (runway.blocked === true) return 'Press OK to play';
   if (runway.need <= 0) return 'Buffering…';
   const { ahead, need } = runwaySeconds(runway);
   return `Buffering · ${ahead} s of ${need} s`;

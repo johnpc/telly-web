@@ -7,7 +7,7 @@
 // imported on first use so the bundle stays small.
 import type Mpegts from 'mpegts.js';
 import type { LoadOptions } from '../engine/PlayerEngine';
-import { attachBufferGate } from '../gate/bufferGate';
+import { attachBufferGate } from '../gate/gateWiring';
 import {
   detailsOf,
   isLivePipe,
@@ -69,8 +69,16 @@ export class MpegtsTransport implements Transport {
     const generation = ++this.generation;
     const [lib, probe] = await Promise.all([this.loadLib(), this.probe(url)]);
     if (generation !== this.generation) return;
-    this.player = startPlayer(lib, video, url, isLivePipe(options, probe), options, listener);
-    this.detachGate = attachBufferGate(video, options).detach;
+    const live = isLivePipe(options, probe);
+    const player = startPlayer(lib, video, url, live, options, listener);
+    this.player = player;
+    // A live pipe's buffered end is not its end until the download finishes (see `runwayReady`):
+    // a provider's one-stream slate does finish, and must play out to Ended to be recognised.
+    let finished = !live;
+    player.on(lib.Events.LOADING_COMPLETE, () => {
+      finished = true;
+    });
+    this.detachGate = attachBufferGate(video, options, () => finished).detach;
     listener.onTracksChanged(NO_TRACKS);
   }
 

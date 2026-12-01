@@ -19,6 +19,21 @@ describe('runwayProgress', () => {
     expect(store.get()).toBe(NO_RUNWAY);
   });
 
+  it('a `blocked` flag is part of the reading (a refused play() must notify)', () => {
+    const store = new RunwayStore();
+    let changes = 0;
+    store.subscribe(() => {
+      changes += 1;
+    });
+    store.set({ ahead: 6, need: 6 });
+    store.set({ ahead: 6, need: 6, blocked: true });
+    expect(changes).toBe(2);
+    store.set({ ahead: 6, need: 6, blocked: true });
+    expect(changes).toBe(2);
+    store.set({ ahead: 6, need: 6 });
+    expect(changes).toBe(3);
+  });
+
   it('formats whole seconds clamped to the need and a permille for the bar', () => {
     expect(runwaySeconds({ ahead: 2.9, need: 6 })).toEqual({ ahead: 2, need: 6 });
     expect(runwaySeconds({ ahead: 7.5, need: 6 })).toEqual({ ahead: 6, need: 6 });

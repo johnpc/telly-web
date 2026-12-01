@@ -18,7 +18,7 @@ const fake = vi.hoisted(() => {
   const lib = {
     createPlayer: vi.fn(() => player),
     isSupported: () => true,
-    Events: { ERROR: 'error', MEDIA_INFO: 'media_info' },
+    Events: { ERROR: 'error', MEDIA_INFO: 'media_info', LOADING_COMPLETE: 'loading_complete' },
   };
   return { handlers, player, lib };
 });
@@ -116,5 +116,25 @@ describe('MpegtsTransport', () => {
     release();
     await loading;
     expect(fake.lib.createPlayer).not.toHaveBeenCalled();
+  });
+
+  it('a live pipe that finishes downloading (a one-stream slate) may play out below the runway', async () => {
+    const transport = new MpegtsTransport(undefined, () =>
+      Promise.resolve({ ok: true, contentType: 'video/mp2t', contentLength: null }),
+    );
+    Object.defineProperty(video, 'duration', { configurable: true, get: () => 3 });
+    Object.defineProperty(video, 'buffered', {
+      configurable: true,
+      get: () => ({ length: 1, start: () => 0, end: () => 3 }),
+    });
+    const play = vi.spyOn(video, 'play').mockResolvedValue(undefined);
+    await transport.load(video, 'http://s/live', { live: true, buffer: { runwaySec: 6 } }, listener());
+    video.dispatchEvent(new Event('play'));
+    video.dispatchEvent(new Event('durationchange'));
+    expect(play).not.toHaveBeenCalled();
+    fake.handlers.get('loading_complete')?.();
+    video.dispatchEvent(new Event('durationchange'));
+    expect(play).toHaveBeenCalledTimes(1);
+    transport.stop();
   });
 });

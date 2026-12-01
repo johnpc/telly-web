@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BufferGate, attachBufferGate, bufferedAhead, bufferedToEnd, thresholdsFor } from './bufferGate';
+import { BufferGate, bufferedAhead, bufferedToEnd, gapTarget, thresholdsFor } from './bufferGate';
+import { HOLD_POLL_MS, RUNWAY_EVENTS, attachBufferGate } from './gateWiring';
 import { NO_RUNWAY, RunwayStore } from './runwayProgress';
 import { defineReadOnly, fakeTimeRanges, fire, stubMediaPlayback } from '../testSupport';
 
@@ -103,6 +104,106 @@ describe('bufferGate', () => {
     detach();
     fire(v, 'timeupdate');
     expect(gate.current.kind).toBe('Holding');
+  });
+
+  it('WebKit fires no `progress` during MSE appends: durationchange / canplay release the gate too', () => {
+    for (const event of RUNWAY_EVENTS.filter((e) => e !== 'progress' && e !== 'timeupdate')) {
+      const v = video(0.2);
+      const { gate, detach } = attachBufferGate(v, { live: true, buffer: thresholdsFor('Small') });
+      fire(v, 'play');
+      expect(gate.current.kind).toBe('Starting');
+      defineReadOnly(v, 'buffered', fakeTimeRanges([[0.19, 20]]));
+      fire(v, event);
+      expect(gate.current.kind, event).toBe('Playing');
+      detach();
+    }
+  });
+
+  it('while holding, the gate re-measures on a clock even if the element stays silent', () => {
+    vi.useFakeTimers();
+    try {
+      const v = video(0.2);
+      const play = vi.spyOn(v, 'play');
+      const { gate, detach } = attachBufferGate(v, { live: true, buffer: thresholdsFor('Small') });
+      fire(v, 'play');
+      defineReadOnly(v, 'buffered', fakeTimeRanges([[0, 20]]));
+      vi.advanceTimersByTime(HOLD_POLL_MS - 1);
+      expect(gate.current.kind).toBe('Starting');
+      vi.advanceTimersByTime(1);
+      expect(gate.current.kind).toBe('Playing');
+      expect(play).toHaveBeenCalledTimes(1);
+      // Playing: the poll is idle (no re-check, no extra play()).
+      vi.advanceTimersByTime(HOLD_POLL_MS * 4);
+      expect(play).toHaveBeenCalledTimes(1);
+      detach();
+      fire(v, 'waiting');
+      vi.advanceTimersByTime(HOLD_POLL_MS * 4);
+      expect(gate.current.kind).toBe('Playing');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("publishes `blocked` when the browser refuses the gate's play() (Safari without a gesture)", async () => {
+    const v = video(0.2);
+    v.play = () => Promise.reject(new DOMException('no gesture', 'NotAllowedError'));
+    const runway = new RunwayStore();
+    const { gate } = attachBufferGate(v, { live: true, buffer: thresholdsFor('Small'), runway });
+    fire(v, 'play');
+    defineReadOnly(v, 'buffered', fakeTimeRanges([[0, 20]]));
+    fire(v, 'canplay');
+    expect(gate.current.kind).toBe('Playing');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(runway.get()).toEqual({ ahead: 10, need: 6, blocked: true });
+  });
+
+  it('a live pipe never counts as buffered to its end (WebKit grows the live MSE duration)', () => {
+    const v = video(1.2, 0);
+    defineReadOnly(v, 'duration', 1.2);
+    const live = attachBufferGate(v, { live: true, buffer: thresholdsFor('Small') }, () => false);
+    fire(v, 'play');
+    fire(v, 'durationchange');
+    expect(live.gate.current.kind).toBe('Starting');
+    live.detach();
+    const file = attachBufferGate(v, { live: false, buffer: thresholdsFor('Small') });
+    fire(v, 'play');
+    expect(file.gate.current.kind).toBe('Playing');
+    file.detach();
+  });
+
+  it('steps over a sub-second hole in front of the buffer instead of ping-ponging on `waiting`', () => {
+    const v = video(0, 0);
+    defineReadOnly(v, 'buffered', fakeTimeRanges([[0.08, 20]]));
+    expect(gapTarget(v)).toBe(0.08);
+    expect(bufferedAhead(v)).toBeCloseTo(19.92);
+    const { gate, detach } = attachBufferGate(v, { live: true, buffer: thresholdsFor('Small') });
+    fire(v, 'play');
+    expect(gate.current.kind).toBe('Playing');
+    expect(v.currentTime).toBeCloseTo(0.08);
+    v.currentTime = 0;
+    fire(v, 'waiting');
+    expect(gate.current.kind).toBe('Playing');
+    expect(v.currentTime).toBeCloseTo(0.08);
+    v.currentTime = 20;
+    fire(v, 'waiting');
+    expect(gate.current.kind).toBe('Holding');
+    detach();
+  });
+
+  it('never jumps to a far range (an old buffer past a seek) or when the playhead is covered', () => {
+    const v = video(0, 50);
+    defineReadOnly(
+      v,
+      'buffered',
+      fakeTimeRanges([
+        [0, 30],
+        [200, 260],
+      ]),
+    );
+    expect(gapTarget(v)).toBeNull();
+    expect(bufferedAhead(v)).toBe(0);
+    v.currentTime = 10;
+    expect(gapTarget(v)).toBeNull();
   });
 
   it('publishes the runway it measures on every check (and zero once detached)', () => {
