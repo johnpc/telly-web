@@ -39,6 +39,8 @@ const playlists: PlaylistRow[] = [
     lastUpdatedMs: 0,
     epgLastUpdatedMs: 0,
     epgFailedAtMs: 0,
+    lastFailure: null,
+    lastFailureAtMs: 0,
   },
   {
     id: 2,
@@ -48,6 +50,8 @@ const playlists: PlaylistRow[] = [
     lastUpdatedMs: 0,
     epgLastUpdatedMs: 0,
     epgFailedAtMs: 0,
+    lastFailure: null,
+    lastFailureAtMs: 0,
   },
 ];
 const channels = [

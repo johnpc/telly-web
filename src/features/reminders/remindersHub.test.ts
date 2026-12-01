@@ -28,6 +28,8 @@ describe('remindersHub', () => {
       lastUpdatedMs: 0,
       epgLastUpdatedMs: 0,
       epgFailedAtMs: 0,
+      lastFailure: null,
+      lastFailureAtMs: 0,
     });
     const channels = new ChannelRepository(tellyDb);
     await channels.replaceForPlaylist(1, [channelImport('News One')]);

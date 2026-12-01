@@ -2,8 +2,11 @@ import type { ChannelImport } from './channelReplace';
 import { replaceChannelsForPlaylist } from './channelReplace';
 import { putOrAdd } from './ordering';
 import { type TellyDb, tellyDb } from './tellyDb';
+import { defaultPlaylistName, playlistRowFor } from './playlistRow';
 import type { PlaylistRow } from './types';
 import { type VodImport, replaceVodItemsForPlaylist } from './vodRepository';
+
+export { defaultPlaylistName };
 
 /** Everything one import writes for a playlist: the EPG hint plus live and VOD rows. */
 export interface PlaylistImport {
@@ -16,31 +19,6 @@ export interface ImportCounts {
   playlistId: number;
   channels: number;
   vodItems: number;
-}
-
-/** A human-readable default playlist name: the URL's last path segment. */
-export function defaultPlaylistName(sourceUrl: string): string {
-  const path = sourceUrl.split('?')[0]?.replace(/\/+$/, '') ?? '';
-  const last = path.slice(path.lastIndexOf('/') + 1);
-  return last.trim() === '' ? sourceUrl : last;
-}
-
-/** The upserted row: a null `name` keeps the existing name or derives a default; EPG stamps survive. */
-function playlistRowFor(
-  existing: PlaylistRow | null,
-  sourceUrl: string,
-  epgUrl: string | null,
-  name: string | null,
-  nowMs: number,
-): Omit<PlaylistRow, 'id'> {
-  return {
-    name: name ?? existing?.name ?? defaultPlaylistName(sourceUrl),
-    url: sourceUrl,
-    epgUrl,
-    lastUpdatedMs: nowMs,
-    epgLastUpdatedMs: existing?.epgLastUpdatedMs ?? 0,
-    epgFailedAtMs: existing?.epgFailedAtMs ?? 0,
-  };
 }
 
 /** Room's `ON DELETE CASCADE` from playlists to channels and vod_items. */
@@ -87,6 +65,15 @@ export class PlaylistRepository {
       const vodItems = await replaceVodItemsForPlaylist(db, playlistId, parsed.vodItems);
       return { playlistId, channels, vodItems };
     });
+  }
+
+  /**
+   * Stamps why this playlist last failed to load (the playlist slice's
+   * serialized `PlaylistLoadFailure`), so Settings can explain a stale
+   * playlist hours later. A successful import clears it.
+   */
+  async recordLoadFailure(url: string, failure: string, atMs: number): Promise<void> {
+    await this.db.playlists.where('url').equals(url).modify({ lastFailure: failure, lastFailureAtMs: atMs });
   }
 
   /** A successful EPG run: fresh stamp, failure cleared. */

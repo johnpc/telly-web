@@ -4,11 +4,11 @@ import { useWizardEditor } from './useWizardEditor';
 import { WizardActionRowScreen } from './WizardActionRowScreen';
 import { WizardPanesScreen } from './WizardPanesScreen';
 import { WizardClipboardRowScreen, WizardUrlErrorScreen, WizardUrlFieldScreen } from './WizardUrlFieldScreen';
-import type { WizardError } from './wizardState';
+import type { WizardFailure } from './wizardFailure';
 
 interface EpgStepProps {
   epgUrl: string;
-  error: WizardError | null;
+  error: WizardFailure | null;
   onEpgUrlChange: (url: string) => void;
   onPastePlaylistUrl: () => void;
   onDone: () => void;

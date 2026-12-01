@@ -14,6 +14,7 @@ import {
   useSettingsRows,
   useSettingsState,
 } from './useSettingsController';
+import { useDiagnosticsFeed } from './useDiagnosticsFeed';
 import { useSettingsFeeds } from './useSettingsFeeds';
 import './settings.css';
 
@@ -31,7 +32,7 @@ export function SettingsScreen(): JSX.Element {
   const navigator = useNavigator();
   const controller = useSettingsController();
   const state = useSettingsState(controller);
-  const feeds = useSettingsFeeds();
+  const feeds = useSettingsFeeds(useDiagnosticsFeed(controller.deps.diagnostics, state));
   const rows = useSettingsRows(controller, feeds);
   const refresh = useRefreshStatus(controller);
   useConfigAutoBackup();

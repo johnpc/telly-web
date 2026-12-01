@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { INVALID_URL } from '@/features/playlist/playlistLoadFailure';
+import { SAVE_FAILED } from './wizardFailure';
 import { AddPlaylistViewModel } from './addPlaylistViewModel';
 import { finishEpg, pastePlaylistUrl, setEpgUrl } from './addPlaylistEpg';
 
@@ -56,7 +58,7 @@ describe('addPlaylistEpg', () => {
     const { vm, persist } = await onEpgStep();
     setEpgUrl(vm, 'nope');
     await finishEpg(vm);
-    expect(vm.state).toMatchObject({ step: 'EPG_URL', error: 'INVALID_URL' });
+    expect(vm.state).toMatchObject({ step: 'EPG_URL', error: INVALID_URL });
     expect(persist).not.toHaveBeenCalled();
     setEpgUrl(vm, '');
     expect(vm.state.error).toBeNull();
@@ -81,7 +83,7 @@ describe('addPlaylistEpg', () => {
     expect(vm.state.step).toBe('DONE');
     const failing = await onEpgStep(vi.fn(() => Promise.reject(new Error('quota'))));
     await finishEpg(failing.vm);
-    expect(failing.vm.state).toMatchObject({ step: 'EPG_URL', error: 'LOAD_FAILED' });
+    expect(failing.vm.state).toMatchObject({ step: 'EPG_URL', error: SAVE_FAILED });
   });
 
   it('does nothing outside the EPG step', async () => {

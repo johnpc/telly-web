@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChannelRow } from '@/core/db/types';
 import { MemoryKeyValueStore } from '@/core/kv/memoryKeyValueStore';
-import { SharedPlayerEngine, type PlayerEngine } from '@/core/player';
+import { NO_TRACKS, SharedPlayerEngine, type PlayerEngine } from '@/core/player';
 import { createPlaybackDeps } from './playbackDeps';
 import { usePlaybackSession } from './usePlaybackSession';
 
@@ -20,7 +20,18 @@ function Probe({ deps }: { deps: ReturnType<typeof createPlaybackDeps> }) {
 
 describe('usePlaybackSession', () => {
   it('leases the engine, feeds the channel list and reflects the tuned stream', async () => {
-    const engine = { load: vi.fn(), stop: vi.fn(), release: vi.fn() } as unknown as PlayerEngine & {
+    // The diagnostics recorder observes every session through this hook, so the
+    // fake engine carries the observation surface too (subscribe / details / tracks).
+    const engine = {
+      load: vi.fn(),
+      stop: vi.fn(),
+      release: vi.fn(),
+      subscribe: () => () => undefined,
+      state: { kind: 'Buffering' },
+      tracks: NO_TRACKS,
+      video: null,
+      streamDetails: () => ({ width: 0, height: 0, frameRate: 0, audioChannels: 0 }),
+    } as unknown as PlayerEngine & {
       release(): void;
     };
     const shared = new SharedPlayerEngine(() => engine);

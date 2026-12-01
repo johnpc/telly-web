@@ -15,6 +15,10 @@ export type SettingsPane =
   | { kind: 'PlaylistDetail'; url: string }
   /** Manage groups: the group toggles of the playlist at `url`. */
   | { kind: 'PlaylistGroups'; url: string }
+  /** "Test playlist": the result panel of one real load of the playlist at `url`. */
+  | { kind: 'PlaylistTest'; url: string }
+  /** "Copy diagnostics report": the copy row plus the whole report, readable on screen. */
+  | { kind: 'PlaylistReport'; url: string }
   | { kind: 'EpgSources' }
   | { kind: 'EpgSourceDetail'; sourceId: number }
   /** Other -> Reminders: lead-time picker + the scheduled reminders. */
@@ -88,6 +92,8 @@ export function paneKey(pane: SettingsPane | null): string {
       return `Section:${pane.section}`;
     case 'PlaylistDetail':
     case 'PlaylistGroups':
+    case 'PlaylistTest':
+    case 'PlaylistReport':
       return `${pane.kind}:${pane.url}`;
     case 'EpgSourceDetail':
       return `EpgSourceDetail:${pane.sourceId}`;

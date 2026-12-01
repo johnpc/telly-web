@@ -28,6 +28,8 @@ export type PlaybackOverlay =
   | { kind: 'ChannelMenu'; channelId: number }
   /** Branded placeholder for sheet rows whose slice is not built yet; BACK pops to `back`. */
   | { kind: 'ComingSoon'; feature: string; back: PlaybackOverlay }
+  /** telly-web's "Stream info": the live playback facts of the current stream. */
+  | { kind: 'StreamInfo'; back: PlaybackOverlay }
   /** The sheet's "Program description": the airing programme's synopsis. */
   | { kind: 'Description'; channel: ChannelRow; back: PlaybackOverlay }
   /** The sheet's Block/Unblock PIN dialog; BACK cancels back to the sheet. */

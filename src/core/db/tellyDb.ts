@@ -56,6 +56,17 @@ export class TellyDb extends Dexie {
       vod_positions: 'itemKey',
     });
     this.version(2).stores({ meta: 'key' });
+    // v3 adds the playlists' last-load-failure columns (no new index): rows
+    // written before it are backfilled so every reader sees the two fields.
+    this.version(3).upgrade((tx) =>
+      tx
+        .table<PlaylistRow>('playlists')
+        .toCollection()
+        .modify((row) => {
+          row.lastFailure = null;
+          row.lastFailureAtMs = 0;
+        }),
+    );
   }
 }
 

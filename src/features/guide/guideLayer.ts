@@ -17,6 +17,8 @@ export type GuideLayer =
   | { kind: 'RowMenu' }
   | { kind: 'ComingSoon'; feature: string; back: GuideLayer }
   | { kind: 'Description'; title: string; text: string; back: GuideLayer }
+  /** telly-web's "Stream info" over the guide's preview stream. */
+  | { kind: 'StreamInfo'; back: GuideLayer }
   /** The §41 pane; its rename/picker dialog is a field here, so BACK pops dialog, then pane. */
   | { kind: 'ChannelOptions'; channelId: number; dialog: ChannelOptionsDialog | null }
   | { kind: 'BlockPin'; channelId: number; mode: BlockPinMode; back: GuideLayer }
@@ -36,6 +38,7 @@ export function backOf(layer: GuideLayer): GuideLayer {
   switch (layer.kind) {
     case 'ComingSoon':
     case 'Description':
+    case 'StreamInfo':
     case 'BlockPin':
     case 'RecordingStop':
     case 'CustomRecording':

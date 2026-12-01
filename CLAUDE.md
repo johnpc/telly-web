@@ -393,3 +393,51 @@ unique prefix>` tunes that channel on launch (`src/app/deepLink.ts`, folded into
   The player seam is now grouped by concern (`engine/ transport/ probe/ gate/
 connection/ telemetry/ video/`) and `scripts/measure-playback.mjs` is the
   documented live probe to run after any player change.
+- **2026-12-01** "Error with the M3U" — typed playlist failures + diagnostics
+  (`src/features/diagnostics/`, catalog fragment `docs/state-machines/diagnostics.md`,
+  acceptance leg `@playlist-diagnostics`). A user reported a playlist that works in
+  other apps; every cause collapsed into "Could not load the playlist. Check the URL
+  and try again.", which hid the two failures only a browser suffers. (1) **One typed
+  failure** (`Playlist load failure`): INVALID_URL · UNREACHABLE · CORS_BLOCKED ·
+  MIXED_CONTENT · HTTP_STATUS(status) · TIMED_OUT(elapsedMs, bytesReceived) ·
+  EMPTY_BODY · NOT_A_PLAYLIST(contentType, firstLine) · NO_CHANNELS, produced ONLY by
+  the fetcher and carried by `PlaylistLoadError`. A browser never says "CORS": a
+  blocked request, a mixed-content block and a refused connection are the SAME bare
+  `TypeError: Failed to fetch`, so the cause is reasoned out from the scheme pair and
+  whether a proxy existed (`feedFailureRules.ts`) — an https page + http feed with no
+  proxy is MIXED_CONTENT, a refusal with no proxy (or with one that failed too) is
+  CORS_BLOCKED, anything that is not a network error is UNREACHABLE. The 200 body is
+  judged as well (`playlistBodyShape.ts`): a provider that answers a login page still
+  answers 200, so "it downloaded" is not "it is a playlist". `feedFetch.ts` is now THE
+  measured request — which form answered, status, content type, final URL, bytes read
+  and elapsed ms — with its own timeout and an incrementally counted body, so a
+  timeout can say how far it got. Consumers: the wizard URL step shows the one-line
+  message (`wizardFailure.ts` adds only SAVE_FAILED, which is not a load), the
+  Settings refresh toast shows it instead of "Playlist update failed", and
+  `tryUpdatePlaylist` persists it on the playlist row (`playlists.lastFailure` as JSON
+  - `lastFailureAtMs`, Dexie v3) so the detail pane still explains a stale playlist
+    after a relaunch. (2) **Diagnostics rows** on the per-playlist pane: "Test playlist"
+    runs the REAL load path and shows what it measured; "Copy diagnostics report" builds
+    a pasteable report (build + commit via a `__APP_VERSION__` define, user agent,
+    origin, the whole request/body/failure picture, the EPG's freshness and the last
+    playback session) and copies it. The copy is only an accelerator — webOS/Tizen ship
+    no `navigator.clipboard` and a browser that has one still refuses without a gesture
+    — so the report is ALSO rendered as one focusable row per line, which is what makes
+    it readable and scrollable with the D-pad alone. **Redaction is the load-bearing
+    part** (`redactUrl.ts`, unit-tested hard): an IPTV URL's credentials ARE its path
+    (`/live/<user>/<pass>/<id>`) and query (`username`/`password`), so every middle
+    segment of a 3+-segment path, the usual query keys and the userinfo become `***`,
+    and anything that is not an http(s) URL is never echoed. (3) **Stream info** (a
+    telly-web row in the shared context sheet, hosted by both the player and the guide):
+    the current channel's redacted URL, direct/proxied, the picture and whether it came
+    from an hls.js level or the `<video>` element, time to first frame, stalls
+    (`waiting` after the first frame), dropped frames and the last error — recorded per
+    tuned stream by `SessionRecorder` through `usePlaybackSession`, the one seam both the
+    guide preview and fullscreen share. (4) **Hermetic misbehaving providers**: the
+    fixture server grew `/broken/*` (403, a login page, an empty body, a header with no
+    channels), `/nocors/*` (the same files with NO CORS headers — a real browser block),
+    a `/flaky/playlist.m3u` that `/control/break` flips to 403 so a scenario proves the
+    STORED failure the way a provider produces it, and a credential-shaped
+    `/live/johnny/s3cret/1.m3u` so redaction is proven end to end. MIXED_CONTENT and
+    TIMED_OUT stay unit-only: the harness serves http and cannot wait out a minute of
+    provider silence.

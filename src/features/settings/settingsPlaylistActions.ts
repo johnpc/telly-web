@@ -8,6 +8,7 @@ import {
 import { playlistUpdateIntervalPicker } from './pickers/settingsPickers';
 import { RowIds, suffixOf } from './rowIds';
 import type { SettingsController } from './settingsController';
+import { runDiagnosticsAction } from './settingsDiagnosticsActions';
 import { runRefresh, updateAllPlaylistsMessage, updatePlaylistMessage } from './settingsRefreshActions';
 import { activePane, type SettingsPane } from './settingsUiState';
 
@@ -15,6 +16,7 @@ import { activePane, type SettingsPane } from './settingsUiState';
 export function runPlaylistAction(c: SettingsController, rowId: string): void {
   const group = suffixOf(rowId, RowIds.PLAYLIST_GROUP_PREFIX);
   if (group !== null) return flipPlaylistGroup(c, group);
+  if (runDiagnosticsAction(c, rowId)) return;
   if (rowId === RowIds.ADD_PLAYLIST) return c.deps.callbacks.onAddPlaylist();
   if (rowId === RowIds.UPDATE_ALL_PLAYLISTS) return runRefresh(c, rowId, () => updateAllPlaylistsMessage(c));
   const url = c.currentDetailUrl();

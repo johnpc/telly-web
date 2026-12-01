@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { COMING_SOON, ChannelOptionsScreen, MessageScreen } from '@/features/channelmenu';
+import { StreamInfoScreen, usePlaybackSessionSummary } from '@/features/diagnostics';
 import { GroupToolScreen } from '@/features/groups/GroupToolScreen';
 import { recordingLayer } from '@/features/recording';
 import { playbackGate } from '../gate/playbackGate';
@@ -20,6 +21,11 @@ interface LayerProps {
   instant: number;
 }
 
+/** "Stream info" reads the recorder's last session; BACK pops back to the sheet. */
+function StreamInfo(): JSX.Element {
+  return <StreamInfoScreen session={usePlaybackSessionSummary()} />;
+}
+
 /** The screens a sheet row pushes (shared with the guide); BACK pops to the overlay behind them. */
 function Pushed({
   overlay,
@@ -32,6 +38,8 @@ function Pushed({
   switch (overlay.kind) {
     case 'Description':
       return <Description channel={overlay.channel} instant={instant} />;
+    case 'StreamInfo':
+      return <StreamInfo />;
     case 'ComingSoon':
       return <MessageScreen headline={overlay.feature} subtitle={COMING_SOON} testId="coming-soon" />;
     case 'ChannelOptions':

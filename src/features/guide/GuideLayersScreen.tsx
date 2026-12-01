@@ -1,10 +1,16 @@
 import type { JSX } from 'react';
 import { COMING_SOON, ChannelOptionsScreen, MessageScreen } from '@/features/channelmenu';
+import { StreamInfoScreen, usePlaybackSessionSummary } from '@/features/diagnostics';
 import { GroupToolScreen } from '@/features/groups/GroupToolScreen';
 import { PinEntryScreen } from '@/features/groups/PinEntryScreen';
 import { ToolPaneScreen } from '@/features/groups/ToolPaneScreen';
 import { RecordingLayerScreen } from '@/features/recording';
 import type { GuideController } from './guideController';
+
+/** "Stream info" over the guide's preview stream: the recorder's last session. */
+function GuideStreamInfo(): JSX.Element {
+  return <StreamInfoScreen session={usePlaybackSessionSummary()} />;
+}
 
 /**
  * Screens the sheet routes to. Description and coming-soon are pushed (BACK
@@ -29,6 +35,8 @@ export function GuideLayersScreen({ controller }: { controller: GuideController 
       return <GroupToolScreen session={layer.session} />;
     case 'Description':
       return <MessageScreen headline={layer.title} subtitle={layer.text} testId="guide-description" />;
+    case 'StreamInfo':
+      return <GuideStreamInfo />;
     case 'ComingSoon':
       return <MessageScreen headline={layer.feature} subtitle={COMING_SOON} testId="coming-soon" />;
     case 'RecordingStop':

@@ -7,6 +7,8 @@
 export const SHEET_ITEMS = [
   'Search',
   'Settings',
+  /** telly-web addition (no reference row): what the player is doing with this stream. */
+  'Stream info',
   'Open in external player',
   'Record',
   'Custom recording',
@@ -40,7 +42,7 @@ export const NO_INFORMATION = 'No information';
 /** Copy of the branded placeholder's subtitle (Android `playback_coming_soon`). */
 export const COMING_SOON = 'Coming soon to telly';
 
-const TOP: readonly SheetItem[] = ['Search', 'Settings'];
+const TOP: readonly SheetItem[] = ['Search', 'Settings', 'Stream info'];
 const PROGRAMME: readonly SheetItem[] = [
   'Open in external player',
   'Record',

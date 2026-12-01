@@ -38,6 +38,8 @@ async function seed(db: TellyDb): Promise<void> {
     lastUpdatedMs: 0,
     epgLastUpdatedMs: 0,
     epgFailedAtMs: 0,
+    lastFailure: null,
+    lastFailureAtMs: 0,
   });
   await channels.replaceForPlaylist(1, [
     channelImport('News One'),

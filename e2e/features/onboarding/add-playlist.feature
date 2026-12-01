@@ -46,13 +46,15 @@ Feature: Add playlist onboarding
     And I select "Next"
     Then I see "Enter a valid http(s) URL"
 
-  Scenario: An unreachable playlist reports a load error
+  # The URL step names the real cause instead of "check the URL": the typed
+  # `Playlist load failure` and every other kind live in @playlist-diagnostics.
+  Scenario: A playlist the provider does not have reports its HTTP status
     When I select "Add playlist"
     And I select "M3U playlist"
     And I select "Enter URL"
     And I type "http://127.0.0.1:8090/does-not-exist.m3u"
     And I select "Next"
-    Then I see "Could not load the playlist. Check the URL and try again."
+    Then I see "HTTP 404 from provider"
 
   # Reinstall-proof restore: the automatic backup in Documents/telly offers
   # itself on the welcome screen. The harness cannot drive a real

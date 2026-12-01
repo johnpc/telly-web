@@ -65,7 +65,7 @@ export class SettingsBackupManager {
 export async function restoreBackup(
   json: string,
   manager: SettingsBackupManager,
-  refetch: (url: string) => Promise<boolean>,
+  refetch: (url: string) => Promise<unknown>,
 ): Promise<boolean> {
   const urls = await manager.importJson(json);
   if (urls === null) return false;

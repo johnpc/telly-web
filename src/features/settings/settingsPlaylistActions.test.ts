@@ -17,6 +17,8 @@ import {
   submitPlaylistUserAgent,
 } from './settingsPlaylistActions';
 import { allPlaylistsMessage, updateAllPlaylistsMessage } from './settingsRefreshActions';
+import { failureMessage } from '@/features/playlist/playlistFailureCopy';
+import { CORS_BLOCKED } from '@/features/playlist/playlistLoadFailure';
 import { fakeDeps, flush } from './settingsTestSupport';
 import { RefreshRunner } from './refreshStatus';
 
@@ -105,7 +107,7 @@ describe('playlist actions', () => {
   it('keeps the URL when the change fails and folds "update all" into one message', async () => {
     const failing = fakeDeps(db, {
       changePlaylistUrl: async () => false,
-      updatePlaylist: async (url) => url === URL,
+      updatePlaylist: async (url) => (url === URL ? null : CORS_BLOCKED),
     });
     const d = new SettingsController(failing);
     d.push({ kind: 'PlaylistDetail', url: URL });
@@ -121,6 +123,7 @@ describe('playlist actions', () => {
     expect(await updateAllPlaylistsMessage(d)).toBe('Updated 1 of 2 playlists');
     expect(allPlaylistsMessage(2, 2)).toBe('Playlists updated');
     expect(allPlaylistsMessage(0, 2)).toBe('Playlist update failed');
+    expect(allPlaylistsMessage(0, 2, CORS_BLOCKED)).toBe(failureMessage(CORS_BLOCKED));
     expect(allPlaylistsMessage(0, 0)).toBe('Playlist update failed');
     c.activate(RowIds.UPDATE_ALL_PLAYLISTS);
     await flush();

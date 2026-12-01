@@ -8,8 +8,10 @@ import { type VodRepository, vodRepository } from '@/core/db/vodRepository';
 import { ParentalControls } from '@/core/settings/parentalControls';
 import type { SettingsRepository } from '@/core/settings/settingsRepository';
 import { TellySettings } from '@/core/settings/tellySettings';
+import { createDefaultDiagnostics, type DiagnosticsService } from '@/features/diagnostics';
 import { createEpgRefresher } from '@/features/epg/epgWiring';
 import { deleteAllRecordings } from '@/features/recording';
+import type { PlaylistLoadFailure } from '@/features/playlist/playlistLoadFailure';
 import { defaultRefreshDeps, tryUpdatePlaylist } from '@/features/playlist/playlistRefresh';
 import { SettingsBackupManager } from './backup/settingsBackup';
 import { changePlaylistUrl } from './playlistUrlChanger';
@@ -37,13 +39,15 @@ export interface SettingsDeps {
   /** "Delete all recordings": stops live captures and drops rows + OPFS files (DVR slice); rows only when absent. */
   deleteAllRecordings?: () => Promise<void>;
   backup: SettingsBackupManager;
-  /** "Update playlist": true when fetched and re-imported. */
-  updatePlaylist: (url: string) => Promise<boolean>;
+  /** "Update playlist": null when fetched and re-imported, else the typed cause. */
+  updatePlaylist: (url: string) => Promise<PlaylistLoadFailure | null>;
   /** "Update EPG": refreshes every source; returns the updated-playlist count. */
   updateEpgNow: () => Promise<number>;
   /** Playlist URL edit; false keeps the old URL. */
   changePlaylistUrl: (oldUrl: string, newUrl: string) => Promise<boolean>;
   clearSearchHistory: () => void;
+  /** Playlist diagnostics: "Test playlist" + "Copy diagnostics report". */
+  diagnostics: DiagnosticsService;
   versionName: string;
   callbacks: SettingsCallbacks;
 }
@@ -89,6 +93,7 @@ export function defaultSettingsDeps(
         settings,
       }),
     clearSearchHistory: () => clearSearchHistory(),
+    diagnostics: createDefaultDiagnostics(settings),
     versionName: appVersionName(),
     callbacks,
     ...overrides,

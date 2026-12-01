@@ -4,6 +4,8 @@ import type { SheetItem } from './sheetMenu';
 export type PlayerMenuRoute =
   | 'Search'
   | 'Settings'
+  /** The web's Stream-info overlay (telly-web addition). */
+  | 'StreamInfo'
   | 'ToggleFavorite'
   | 'HideChannel'
   | 'ToggleBlock'
@@ -29,6 +31,7 @@ export type PlayerMenuRoute =
 const ROUTES: Readonly<Record<SheetItem, PlayerMenuRoute>> = {
   Search: 'Search',
   Settings: 'Settings',
+  'Stream info': 'StreamInfo',
   'Open in external player': 'ExternalPlayer',
   Record: 'Record',
   'Custom recording': 'CustomRecording',
@@ -70,6 +73,7 @@ export const GROUP_TOOL_ROUTES: ReadonlySet<PlayerMenuRoute> = new Set<PlayerMen
 /** Routes that push a screen over the sheet whose BACK pops back to it. */
 const PUSHED: ReadonlySet<PlayerMenuRoute> = new Set<PlayerMenuRoute>([
   'Description',
+  'StreamInfo',
   'ToggleBlock',
   'CustomRecording',
   ...GROUP_TOOL_ROUTES,

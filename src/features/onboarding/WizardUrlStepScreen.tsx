@@ -4,11 +4,11 @@ import { useWizardEditor } from './useWizardEditor';
 import { WizardActionRowScreen } from './WizardActionRowScreen';
 import { WizardNextBackButtonsScreen, WizardPanesScreen } from './WizardPanesScreen';
 import { WizardClipboardRowScreen, WizardUrlErrorScreen, WizardUrlFieldScreen } from './WizardUrlFieldScreen';
-import type { WizardError } from './wizardState';
+import type { WizardFailure } from './wizardFailure';
 
 interface UrlStepProps {
   url: string;
-  error: WizardError | null;
+  error: WizardFailure | null;
   onUrlChange: (url: string) => void;
   onNext: () => void;
   onBack: () => void;

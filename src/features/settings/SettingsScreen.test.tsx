@@ -104,9 +104,11 @@ describe('SettingsScreen', () => {
     fireEvent.change(input, { target: { value: 'Living room' } });
     await press('Enter');
     await waitFor(() => expect(screen.getByRole('heading')).toHaveTextContent('Living room'));
+    // The refresh toast names the real cause (this harness has no network at
+    // all, which a browser reports as a CORS-shaped block).
     await select('Update playlist');
     await waitFor(() =>
-      expect(screen.getByTestId('settings-toast')).toHaveTextContent('Playlist update failed'),
+      expect(screen.getByTestId('settings-toast')).toHaveTextContent('blocks browser requests (CORS)'),
     );
     await select('Delete playlist');
     expect(screen.getByText('Delete playlist?')).toBeInTheDocument();

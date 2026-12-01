@@ -12,6 +12,7 @@ function make() {
     selectedGroup: () => 'Sports',
     pushBlockPin: vi.fn(),
     pushDescription: vi.fn(),
+    pushStreamInfo: vi.fn(),
     showChannelOptions: vi.fn(),
     openGroupTool: vi.fn(),
     record: vi.fn(),

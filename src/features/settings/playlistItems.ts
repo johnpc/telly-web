@@ -1,5 +1,7 @@
 import type { ChannelRow, PlaylistRow } from '@/core/db/types';
-import type { PlaylistItem } from './settingsFeeds';
+import { epgFreshnessOf } from '@/features/epg/epgFreshness';
+import { decodeFailure } from '@/features/playlist/playlistFailureStore';
+import type { PlaylistHealth, PlaylistItem } from './settingsFeeds';
 
 /** Distinct non-null group titles in channel-number order. */
 export function groupsOf(channels: readonly ChannelRow[]): string[] {
@@ -17,6 +19,16 @@ function itemOf(playlist: PlaylistRow, channels: readonly ChannelRow[]): Playlis
     epgUrl: playlist.epgUrl,
     groups: groupsOf(own),
   };
+}
+
+/** The stored rows' health: the persisted last failure plus the EPG's freshness. */
+export function toPlaylistHealth(playlists: readonly PlaylistRow[]): PlaylistHealth[] {
+  return playlists.map((playlist) => ({
+    url: playlist.url,
+    lastFailure: decodeFailure(playlist.lastFailure),
+    lastFailureAtMs: playlist.lastFailureAtMs ?? 0,
+    epg: epgFreshnessOf(playlist),
+  }));
 }
 
 /** The stored playlists mapped to their settings-tree row items (Android `playlistItemsFlow`). */

@@ -4,6 +4,7 @@
  * checks the step it leaves, and SAVING makes Done single-shot / BACK inert.
  */
 // @stateMachine('Onboarding wizard')
+import type { WizardFailure } from './wizardFailure';
 export type WizardStep =
   | 'TYPE_CHOOSER'
   | 'URL_ENTRY'
@@ -20,19 +21,12 @@ export type PlaylistType = 'M3U' | 'XTREAM_CODES' | 'STALKER_PORTAL';
 /** TV/VOD radio choice on the processed step (UI state only, like Android). */
 export type PlaylistKind = 'TV' | 'VOD';
 
-/** User-visible wizard failures; `WIZARD_ERROR_TEXT` carries the Android copy. */
-export type WizardError = 'INVALID_URL' | 'LOAD_FAILED';
-
-export const WIZARD_ERROR_TEXT: Readonly<Record<WizardError, string>> = {
-  INVALID_URL: 'Enter a valid http(s) URL',
-  LOAD_FAILED: 'Could not load the playlist. Check the URL and try again.',
-};
-
 /** Immutable snapshot of the add-playlist wizard. */
 export interface WizardUiState {
   step: WizardStep;
   url: string;
-  error: WizardError | null;
+  /** Why the last load failed, typed: the URL step shows its one-line message. */
+  error: WizardFailure | null;
   name: string;
   kind: PlaylistKind;
   liveCount: number;

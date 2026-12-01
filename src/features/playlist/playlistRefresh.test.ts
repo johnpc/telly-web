@@ -3,6 +3,8 @@ import { PlaylistRepository } from '@/core/db/playlistRepository';
 import type { TellyDb } from '@/core/db/tellyDb';
 import { RefreshGate } from '@/core/refresh/refreshGate';
 import { freshDb } from '@/test/dbFixtures';
+import { decodeFailure } from './playlistFailureStore';
+import { httpStatus, PlaylistLoadError } from './playlistLoadFailure';
 import {
   defaultRefreshDeps,
   isPlaylistDue,
@@ -24,7 +26,7 @@ describe('playlistRefresh', () => {
     now = 1000;
     deps = {
       fetchText: vi.fn(async (url: string) => {
-        if (url.includes('bad')) throw new Error('HTTP 500 while downloading playlist');
+        if (url.includes('bad')) throw new PlaylistLoadError(httpStatus(500));
         return M3U;
       }),
       gate: new RefreshGate(),
@@ -42,12 +44,37 @@ describe('playlistRefresh', () => {
       epgUrl: 'http://e',
     });
     now = 2000;
-    await expect(updatePlaylist('http://p/bad', deps)).rejects.toThrow('HTTP 500');
+    await expect(updatePlaylist('http://p/bad', deps)).rejects.toThrow('HTTP 500 from provider');
     expect(await deps.playlists.byUrl('http://p/good')).toMatchObject({ name: 'Home', lastUpdatedMs: 1000 });
     expect(await deps.playlists.byUrl('http://p/bad')).toBeNull();
-    expect(await tryUpdatePlaylist('http://p/bad', deps)).toBe(false);
-    expect(await tryUpdatePlaylist('http://p/good', deps)).toBe(true);
-    expect(await deps.playlists.byUrl('http://p/good')).toMatchObject({ lastUpdatedMs: 2000 });
+    expect(await tryUpdatePlaylist('http://p/bad', deps)).toEqual(httpStatus(500));
+    expect(await tryUpdatePlaylist('http://p/good', deps)).toBeNull();
+    expect(await deps.playlists.byUrl('http://p/good')).toMatchObject({
+      lastUpdatedMs: 2000,
+      lastFailure: null,
+      lastFailureAtMs: 0,
+    });
+  });
+
+  it('stamps the typed failure on the stored row and clears it on the next success', async () => {
+    await updatePlaylist('http://p/good', deps, 'Home');
+    deps.fetchText = () => Promise.reject(new PlaylistLoadError(httpStatus(403)));
+    now = 5000;
+    expect(await tryUpdatePlaylist('http://p/good', deps)).toEqual(httpStatus(403));
+    const stamped = await deps.playlists.byUrl('http://p/good');
+    expect(decodeFailure(stamped?.lastFailure ?? null)).toEqual(httpStatus(403));
+    expect(stamped?.lastFailureAtMs).toBe(5000);
+    deps.fetchText = () => Promise.resolve(M3U);
+    expect(await tryUpdatePlaylist('http://p/good', deps)).toBeNull();
+    expect(await deps.playlists.byUrl('http://p/good')).toMatchObject({
+      lastFailure: null,
+      lastFailureAtMs: 0,
+    });
+  });
+
+  it('reports a playlist that imported no channels as NO_CHANNELS', async () => {
+    deps.fetchText = () => Promise.resolve('#EXTM3U\n');
+    expect(await tryUpdatePlaylist('http://p/empty', deps)).toEqual({ kind: 'NO_CHANNELS' });
   });
 
   it('surfaces a gate timeout as an error', async () => {

@@ -61,6 +61,7 @@ export function guideSheetHost(deps: SheetActionDeps): SheetHost {
     pushBlockPin: (channel, mode) =>
       menu.show({ kind: 'BlockPin', channelId: channel.id, mode, back: menu.layer }),
     pushDescription: () => menu.show(descriptionLayer(deps.info())),
+    pushStreamInfo: () => menu.show({ kind: 'StreamInfo', back: menu.layer }),
     showChannelOptions: (channel) =>
       menu.show({ kind: 'ChannelOptions', channelId: channel.id, dialog: null }),
     openGroupTool: (item, channel) => {

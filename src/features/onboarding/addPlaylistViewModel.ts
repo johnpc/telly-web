@@ -1,5 +1,11 @@
 import { parseM3u } from '@/features/playlist/m3uParser';
 import type { M3uPlaylist } from '@/features/playlist/m3uTypes';
+import {
+  failureOf,
+  INVALID_URL,
+  NO_CHANNELS,
+  PlaylistLoadError,
+} from '@/features/playlist/playlistLoadFailure';
 import { groupCount, isHttpUrl, liveCount, movieCount, suggestName } from './playlistSummary';
 import { type PlaylistKind, type PlaylistType, type WizardStep } from './wizardState';
 import { WizardStore } from './wizardStore';
@@ -55,7 +61,7 @@ export class AddPlaylistViewModel extends WizardStore {
     if (this.state.step !== 'URL_ENTRY') return;
     const url = this.state.url.trim();
     if (!isHttpUrl(url)) {
-      this.patch({ error: 'INVALID_URL' });
+      this.patch({ error: INVALID_URL });
       return;
     }
     this.patch({ step: 'PROCESSING', error: null });
@@ -63,14 +69,18 @@ export class AddPlaylistViewModel extends WizardStore {
     void this.load(url, this.loadToken);
   }
 
-  /** A cancelled load (BACK during PROCESSING) is ignored when it lands. */
+  /**
+   * A cancelled load (BACK during PROCESSING) is ignored when it lands. A
+   * failure comes back to the URL step carrying its typed cause, so the
+   * field can say "HTTP 403 from provider" instead of "check the URL".
+   */
   private async load(url: string, token: number): Promise<void> {
     try {
       const playlist = parseM3u(await this.deps.fetchPlaylist(url));
-      if (playlist.channels.length === 0) throw new Error(`No channels in ${url}`);
+      if (playlist.channels.length === 0) throw new PlaylistLoadError(NO_CHANNELS);
       if (token === this.loadToken) this.showProcessed(url, playlist);
-    } catch {
-      if (token === this.loadToken) this.patch({ step: 'URL_ENTRY', error: 'LOAD_FAILED' });
+    } catch (error) {
+      if (token === this.loadToken) this.patch({ step: 'URL_ENTRY', error: failureOf(error) });
     }
   }
 
