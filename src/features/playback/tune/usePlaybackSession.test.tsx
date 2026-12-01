@@ -44,6 +44,10 @@ describe('usePlaybackSession', () => {
     render(<Probe deps={deps} />);
     expect(await screen.findByText('1 channels · none')).toBeInTheDocument();
     expect(shared.leaseCount).toBe(1);
+    // The list arrives from an async query outside `act`, so the effect that hands it to the
+    // tuner may still be pending when the text shows; flush it, or the click tunes nothing
+    // (failed ~1 run in 12 before this).
+    await act(async () => undefined);
     await act(async () => screen.getByRole('button').click());
     expect(await screen.findByText('1 channels · Live')).toBeInTheDocument();
     expect(engine.load).toHaveBeenCalledWith('http://x/a.ts', { live: true });
