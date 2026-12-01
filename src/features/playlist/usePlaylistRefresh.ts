@@ -3,6 +3,7 @@ import { useSettingValue } from '@/core/settings/useSetting';
 import { useSettingsRepository } from '@/core/settings/settingsContext';
 import { TellySettings } from '@/core/settings/tellySettings';
 import type { ImportResult } from './channelImporter';
+import type { PlaylistLoadError } from './playlistLoadFailure';
 import { defaultRefreshDeps, type PlaylistRefreshDeps, updatePlaylist } from './playlistRefresh';
 
 export interface PlaylistRefreshInput {
@@ -14,10 +15,12 @@ export interface PlaylistRefreshInput {
 /**
  * Fetch + import a playlist and stamp `lastUpdatedMs` (the "Update playlist"
  * / add-playlist action) as a TanStack mutation over the CORS-proxy setting.
+ * A rejection is a `PlaylistLoadError`, so a caller reads the typed cause off
+ * `error.failure` rather than parsing a message.
  */
 export function usePlaylistRefresh(
   overrides: Partial<PlaylistRefreshDeps> = {},
-): UseMutationResult<ImportResult, Error, PlaylistRefreshInput> {
+): UseMutationResult<ImportResult, PlaylistLoadError, PlaylistRefreshInput> {
   const proxyBase = useSettingValue(useSettingsRepository(), TellySettings.CORS_PROXY);
   return useMutation({
     mutationFn: ({ url, name }: PlaylistRefreshInput) =>
