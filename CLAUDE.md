@@ -441,3 +441,32 @@ connection/ telemetry/ video/`) and `scripts/measure-playback.mjs` is the
     `/live/johnny/s3cret/1.m3u` so redaction is proven end to end. MIXED_CONTENT and
     TIMED_OUT stay unit-only: the harness serves http and cannot wait out a minute of
     provider silence.
+- 2026-12-01 — **Safari never played: the buffer gate listened only to `progress`/`timeupdate`.**
+  Chromium/Firefox fire `progress` on every MSE append; WebKit fires none (and `timeupdate`
+  only once playing), so the gate published its constructor's "0 s of 6 s" and never
+  re-measured while the element sat at readyState 4 with 20 s buffered. Measured on
+  telly.jpc.io with Playwright WebKit vs Chromium over the same 15 s tune: 0 vs 22
+  `progress`, 110 `durationchange` in WebKit. The gate now re-checks on
+  `durationchange`/`loadeddata`/`canplay`/`canplaythrough` too and polls every 250 ms while
+  holding, so no engine's event quirks can strand it. Reproduced with Playwright WebKit
+  against the live site, seeded through the `?e2e=1` test hook.
+- 2026-12-01 — **Safari, second half: `play()` needs a gesture on the stack.** With the gate
+  fixed, WebKit refused every gated `play()` with `NotAllowedError`: Safari allows sound only
+  while a user gesture is on the call stack, and a tune plays seconds after the key that
+  chose it (the runway). Chromium's sticky activation never refuses. WebKit lifts the
+  restriction per element once `play()` is called inside ANY gesture (even one the gate
+  pauses again), so `createVideoElement` arms `unlockPlaybackOnFirstGesture`: the first
+  keydown / pointerdown / touchend after the element has a source calls `play()` on it and
+  disarms. For a gesture-less start (`?channel=` link, cold start into playback) the gate
+  publishes `blocked` and the zap-wait label reads "Press OK to play" instead of a runway
+  count that is already full. Proven with Playwright WebKit against the live relay: no
+  unlock → 0 tunes played; one key → played to 13 s. Acceptance scenario simulates WebKit's
+  policy in Chromium (`the browser refuses to autoplay outside a key press`).
+- 2026-12-01 — **Two more WebKit gate bugs found while proving the fix.** (1) WebKit grows a
+  live MSE stream's `duration` with every append, so the "finite file buffered to its end"
+  shortcut released a live MPEG-TS channel at 1.2 s of a 6 s runway; mpegts.js live pipes now
+  attach the gate with `edgeIsFinal = false` (HLS live keeps it: its edge is real). (2) A TS
+  buffer starts a few hundredths after 0, the playhead parked in that hole fired `waiting`
+  on every `play()`, and the gate held/released ~2,800 times before Chromium stepped over
+  it; the gate now steps over holes of ≤ 1 s (`gapTarget`) and never jumps to a far range.
+  The wiring moved to `src/core/player/gate/gateWiring.ts` (file-length gate).

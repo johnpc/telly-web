@@ -6,6 +6,8 @@
 // as grid items in one cell (`grid-area: 1 / 1`), so the frame of the
 // previous channel stays up while the next one builds its runway.
 
+import { unlockPlaybackOnFirstGesture } from './autoplayUnlock';
+
 export const VIDEO_TESTID = 'video-surface';
 
 export interface BufferedRange {
@@ -30,6 +32,7 @@ export function createVideoElement(doc: Document = document): HTMLVideoElement {
   video.style.gridArea = '1 / 1';
   video.style.objectFit = 'contain';
   video.style.backgroundColor = 'black';
+  unlockPlaybackOnFirstGesture(video, doc.defaultView);
   return video;
 }
 
@@ -50,11 +53,27 @@ function resumeIfLive(video: HTMLVideoElement): void {
   if (video.readyState > 0 && video.currentSrc !== '') safePlay(video);
 }
 
-/** `play()` rejects on autoplay policy; the engine surfaces that via events, not exceptions. */
-export function safePlay(video: HTMLVideoElement): void {
+const NOOP = (): void => undefined;
+
+/** A refusal by the browser's autoplay policy (WebKit: no user gesture on the stack). */
+function isPolicyRefusal(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'NotAllowedError'
+  );
+}
+
+/**
+ * `play()` rejects on autoplay policy; the engine surfaces that via events, not exceptions.
+ * `onBlocked` runs for a policy refusal (so the UI can ask for a key), never for an abort.
+ */
+export function safePlay(video: HTMLVideoElement, onBlocked: () => void = NOOP): void {
   try {
     const result: unknown = video.play();
-    if (result instanceof Promise) result.catch(() => undefined);
+    if (result instanceof Promise) {
+      result.catch((error: unknown) => {
+        if (isPolicyRefusal(error)) onBlocked();
+      });
+    }
   } catch {
     // jsdom and ancient engines throw synchronously; nothing to do.
   }

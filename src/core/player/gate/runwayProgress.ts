@@ -11,9 +11,15 @@ export interface RunwayProgress {
   ahead: number;
   /** Seconds the gate waits for before it lets the element play; 0 = no gate attached. */
   need: number;
+  /** The runway was there but the browser refused `play()` (autoplay policy): a key press is needed. */
+  blocked?: boolean;
 }
 
 export const NO_RUNWAY: RunwayProgress = { ahead: 0, need: 0 };
+
+function sameBlock(a: RunwayProgress, b: RunwayProgress): boolean {
+  return (a.blocked ?? false) === (b.blocked ?? false);
+}
 
 export class RunwayStore extends Observable {
   private current: RunwayProgress = NO_RUNWAY;
@@ -24,7 +30,8 @@ export class RunwayStore extends Observable {
 
   /** The gate's write; equal readings never notify (no re-render per `timeupdate`). */
   set(next: RunwayProgress): void {
-    if (next.ahead === this.current.ahead && next.need === this.current.need) return;
+    if (next.ahead === this.current.ahead && next.need === this.current.need && sameBlock(next, this.current))
+      return;
     this.current = next;
     this.notify();
   }

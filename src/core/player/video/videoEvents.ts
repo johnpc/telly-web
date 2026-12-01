@@ -1,6 +1,6 @@
 // Maps the `<video>` element's media events onto the engine's connection
 // events — the web equivalent of Media3's `Player.Listener`:
-// loadstart / waiting / seeking → Buffering, playing → READY (Playing),
+// loadstart / waiting / seeking → Buffering, playing (or a seeked while playing) → READY,
 // ended → Ended, error → the reconnect budget. `pause` is deliberately NOT a
 // state (Android keeps `paused` beside `state`). Returns the unbind function.
 
@@ -25,6 +25,9 @@ export function mediaErrorName(error: MediaError | null | undefined): string {
 
 type Binding = [event: string, handler: () => void];
 
+/** `HTMLMediaElement.HAVE_FUTURE_DATA` (not on jsdom's prototype in every version). */
+const HAVE_FUTURE_DATA = 3;
+
 function bindingsFor(video: HTMLVideoElement, handlers: VideoEventHandlers): Binding[] {
   const buffering = (): void => handlers.onBuffering();
   return [
@@ -32,6 +35,15 @@ function bindingsFor(video: HTMLVideoElement, handlers: VideoEventHandlers): Bin
     ['waiting', buffering],
     ['seeking', buffering],
     ['playing', () => handlers.onReady()],
+    // A seek while playing (the buffer gate stepping over a hole) ends in `seeked`; WebKit fires no
+    // `playing` after it for an element that never paused, so the state would stay Buffering over a
+    // moving picture (measured 2026-12-01). Ready only when it is really playing with data ahead.
+    [
+      'seeked',
+      () => {
+        if (!video.paused && video.readyState >= HAVE_FUTURE_DATA) handlers.onReady();
+      },
+    ],
     ['ended', () => handlers.onEnded()],
     ['error', () => handlers.onError(mediaErrorName(video.error))],
   ];

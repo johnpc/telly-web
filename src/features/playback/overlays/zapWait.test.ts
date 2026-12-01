@@ -50,6 +50,11 @@ describe('zapWait', () => {
     });
   });
 
+  it('asks for a key when the runway is there but the browser refused play()', () => {
+    expect(runwayLabel({ ahead: 6, need: 6, blocked: true })).toBe('Press OK to play');
+    expect(runwayLabel({ ahead: 6, need: 6, blocked: false })).toBe('Buffering · 6 s of 6 s');
+  });
+
   it('labels whole seconds, clamped to the need, and a bare "Buffering…" before a gate is attached', () => {
     expect(runwayLabel({ ahead: 0, need: 0 })).toBe('Buffering…');
     expect(runwayLabel({ ahead: 3.9, need: 6 })).toBe('Buffering · 3 s of 6 s');

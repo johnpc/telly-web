@@ -277,3 +277,15 @@ Feature: Watch live TV and zap between channels
     When I press back
     Then no chrome is visible over the video
     And playback starts fullscreen on channel 1 "News One"
+
+  # Web honesty (Safari): the browser lets play() start sound only inside a user gesture, and a
+  # tune plays seconds after the key that chose it (the buffer runway). A gesture-less start
+  # (cold start, launch link) therefore says so instead of counting a runway that is already
+  # full, and the first key unlocks the video element for every later tune. The harness
+  # simulates WebKit's policy in Chromium. Measured 2026-12-01 on telly.jpc.io.
+  Scenario: A browser that refuses to autoplay waits for one key, then plays
+    Given the browser refuses to autoplay outside a key press
+    When I relaunch telly
+    Then the zap wait says "Press OK to play"
+    When I press ok
+    Then the picture is playing

@@ -8,7 +8,7 @@
 // keeps downloading while the element is held, and a progressive file
 // buffered to its end plays out below the runway.
 import type { LoadOptions } from '../engine/PlayerEngine';
-import { attachBufferGate } from '../gate/bufferGate';
+import { attachBufferGate } from '../gate/gateWiring';
 import { NO_TRACKS, type TrackSnapshot } from '../engine/trackModels';
 import type { Transport, TransportListener } from './transport';
 

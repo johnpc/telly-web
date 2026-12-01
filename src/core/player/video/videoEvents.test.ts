@@ -36,4 +36,26 @@ describe('video events', () => {
     expect(mediaErrorName(null)).toBe('MEDIA_ERR_UNKNOWN');
     expect(mediaErrorName(undefined)).toBe('MEDIA_ERR_UNKNOWN');
   });
+
+  it('a seek that completes while playing with data is Ready; a paused or starved one is not', () => {
+    const video = document.createElement('video');
+    const onReady = vi.fn();
+    const unbind = bindVideoEvents(video, {
+      onBuffering: vi.fn(),
+      onReady,
+      onEnded: vi.fn(),
+      onError: vi.fn(),
+    });
+    Object.defineProperty(video, 'paused', { configurable: true, get: () => false });
+    Object.defineProperty(video, 'readyState', { configurable: true, get: () => 4 });
+    video.dispatchEvent(new Event('seeked'));
+    expect(onReady).toHaveBeenCalledTimes(1);
+    Object.defineProperty(video, 'readyState', { configurable: true, get: () => 2 });
+    video.dispatchEvent(new Event('seeked'));
+    Object.defineProperty(video, 'readyState', { configurable: true, get: () => 4 });
+    Object.defineProperty(video, 'paused', { configurable: true, get: () => true });
+    video.dispatchEvent(new Event('seeked'));
+    expect(onReady).toHaveBeenCalledTimes(1);
+    unbind();
+  });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defineReadOnly, fakeTimeRanges } from '../testSupport';
 import {
   bufferedAheadMsOf,
@@ -45,6 +45,19 @@ describe('video element helpers', () => {
     };
     expect(() => safePlay(video)).not.toThrow();
     await Promise.resolve();
+  });
+
+  it('safePlay reports a policy refusal (NotAllowedError) and nothing else', async () => {
+    const video = createVideoElement();
+    const blocked = vi.fn();
+    video.play = () => Promise.reject(new DOMException('no gesture', 'NotAllowedError'));
+    safePlay(video, blocked);
+    await Promise.resolve();
+    expect(blocked).toHaveBeenCalledTimes(1);
+    video.play = () => Promise.reject(new DOMException('interrupted by pause', 'AbortError'));
+    safePlay(video, blocked);
+    await Promise.resolve();
+    expect(blocked).toHaveBeenCalledTimes(1);
   });
 
   it('reads position, duration and buffered ranges in ms', () => {

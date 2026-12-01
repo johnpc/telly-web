@@ -25,11 +25,45 @@ export function thresholdsFor(bufferSize: string): BufferThresholds {
   return THRESHOLDS[bufferSize] ?? THRESHOLDS['Small'] ?? { runwaySec: 6 };
 }
 
-/** Seconds of media buffered beyond the playhead. */
-export function bufferedAhead(video: HTMLVideoElement): number {
+/** The widest hole in front of the playhead the gate steps over (a TS stream's first PTS, a discontinuity). */
+export const MAX_GAP_SEC = 1;
+
+/**
+ * Where the playhead should be to play what is buffered: null when a range already holds it,
+ * else the start of the range that begins within `MAX_GAP_SEC` ahead of it. A live MPEG-TS
+ * buffer starts a few hundredths after 0, and a playhead parked in that hole fires `waiting`
+ * on every `play()` — measured 2026-12-01, ~2,800 hold/release cycles before Chromium stepped
+ * over it by itself; a far range (an old VOD buffer past a seek) is never jumped to.
+ */
+export function gapTarget(video: HTMLVideoElement): number | null {
   const { buffered, currentTime } = video;
+  if (isCovered(buffered, currentTime)) return null;
+  const next = nextStart(buffered, currentTime);
+  return next !== null && next - currentTime <= MAX_GAP_SEC ? next : null;
+}
+
+/** True when a buffered range holds `t` (a float epsilon, not the gate's 0.25 s tolerance). */
+function isCovered(buffered: TimeRanges, t: number): boolean {
+  for (let i = 0; i < buffered.length; i += 1) {
+    if (buffered.start(i) <= t + 0.001 && buffered.end(i) > t) return true;
+  }
+  return false;
+}
+
+/** Start of the first buffered range beginning after `t`; null when none does. */
+function nextStart(buffered: TimeRanges, t: number): number | null {
+  for (let i = 0; i < buffered.length; i += 1) {
+    if (buffered.start(i) > t) return buffered.start(i);
+  }
+  return null;
+}
+
+/** Seconds of media buffered beyond the playhead (or beyond the small gap it is about to step over). */
+export function bufferedAhead(video: HTMLVideoElement): number {
+  const { buffered } = video;
+  const from = gapTarget(video) ?? video.currentTime;
   for (let i = buffered.length - 1; i >= 0; i -= 1) {
-    if (buffered.start(i) <= currentTime + 0.25) return Math.max(0, buffered.end(i) - currentTime);
+    if (buffered.start(i) <= from + 0.25) return Math.max(0, buffered.end(i) - from);
   }
   return 0;
 }
@@ -41,7 +75,16 @@ export function bufferedToEnd(video: HTMLVideoElement): boolean {
   return buffered.end(buffered.length - 1) >= duration - 0.3;
 }
 
-/** True once the element may (re)start: the runway is there, or the file has no more to give. */
-export function runwayReady(video: HTMLVideoElement, thresholds: BufferThresholds): boolean {
-  return bufferedAhead(video) >= thresholds.runwaySec || bufferedToEnd(video);
+/**
+ * True once the element may (re)start: the runway is there, or the file has no more to give.
+ * `edgeIsFinal` false = a live MPEG-TS pipe, which never ends: WebKit grows its MSE `duration`
+ * with every append, so "buffered to its end" would hold on the first bytes (measured
+ * 2026-12-01: Safari released the gate at 1.2 s of a 6 s runway). Chromium keeps it Infinity.
+ */
+export function runwayReady(
+  video: HTMLVideoElement,
+  thresholds: BufferThresholds,
+  edgeIsFinal = true,
+): boolean {
+  return bufferedAhead(video) >= thresholds.runwaySec || (edgeIsFinal && bufferedToEnd(video));
 }

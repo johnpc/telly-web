@@ -10,12 +10,17 @@
 // play, and a finite file buffered to its end always plays out.
 // Measured 2026-11-23 on a real provider through the TLS relay: 0 rebuffers,
 // 0 dropped frames over 90 s with a 6 s runway; a 2 s start runway stalled.
-import type { LoadOptions } from '../engine/PlayerEngine';
-import { bufferedAhead, runwayReady, thresholdsFor, type BufferThresholds } from './bufferRunway';
+import { bufferedAhead, gapTarget, runwayReady, type BufferThresholds } from './bufferRunway';
 import { NO_RUNWAY, RunwayStore } from './runwayProgress';
 import { safePlay } from '../video/videoElement';
 
-export { bufferedAhead, bufferedToEnd, thresholdsFor, type BufferThresholds } from './bufferRunway';
+export {
+  bufferedAhead,
+  bufferedToEnd,
+  gapTarget,
+  thresholdsFor,
+  type BufferThresholds,
+} from './bufferRunway';
 
 // @stateMachine('Buffer gate')
 /**
@@ -35,6 +40,7 @@ export class BufferGate {
     private readonly video: HTMLVideoElement,
     private readonly thresholds: BufferThresholds,
     private readonly runway: RunwayStore = new RunwayStore(),
+    private readonly edgeIsFinal = true,
   ) {
     // Nothing of the new stream has arrived yet; the element may still report the old one's ranges.
     this.runway.set({ ahead: 0, need: thresholds.runwaySec });
@@ -61,9 +67,11 @@ export class BufferGate {
     else this.state = { kind: 'UserPaused' };
   }
 
-  /** `waiting` while playing: an underrun — hold until the runway is back. */
+  /** `waiting` while playing: an underrun — hold until the runway is back. A playhead in a small
+   *  hole in front of buffered media is not an underrun: step over it and keep playing. */
   onWaiting(): void {
-    if (this.state.kind === 'Playing') this.hold({ kind: 'Holding' });
+    if (this.state.kind !== 'Playing') return;
+    if (!this.stepOverGap()) this.hold({ kind: 'Holding' });
   }
 
   /** `progress` / `timeupdate`: enough runway lets a held element go. */
@@ -80,9 +88,23 @@ export class BufferGate {
     const s = this.state;
     if (s.kind !== 'Starting' && s.kind !== 'Holding') return;
     this.publish();
-    if (!runwayReady(this.video, this.thresholds)) return this.hold(s);
+    if (!runwayReady(this.video, this.thresholds, this.edgeIsFinal)) return this.hold(s);
     this.state = { kind: 'Playing' };
-    safePlay(this.video);
+    this.stepOverGap();
+    safePlay(this.video, () => this.blocked());
+  }
+
+  /** Moves the playhead onto buffered media across a hole of at most `MAX_GAP_SEC`; true when it moved. */
+  private stepOverGap(): boolean {
+    const target = gapTarget(this.video);
+    if (target === null) return false;
+    this.video.currentTime = target;
+    return true;
+  }
+
+  /** The runway is there but the browser refused `play()` without a gesture: tell the UI to ask for a key. */
+  private blocked(): void {
+    this.runway.set({ ...this.runway.get(), blocked: true });
   }
 
   private publish(): void {
@@ -96,27 +118,4 @@ export class BufferGate {
       this.video.pause();
     }
   }
-}
-
-/** Wires a gate to the element's events for one tune; the returned function unwires it. */
-export function attachBufferGate(
-  video: HTMLVideoElement,
-  options: LoadOptions,
-): { gate: BufferGate; detach: () => void } {
-  const gate = new BufferGate(video, options.buffer ?? thresholdsFor('Small'), options.runway);
-  const bindings: [string, () => void][] = [
-    ['play', () => gate.onPlay()],
-    ['pause', () => gate.onPause()],
-    ['waiting', () => gate.onWaiting()],
-    ['progress', () => gate.onProgress()],
-    ['timeupdate', () => gate.onProgress()],
-  ];
-  for (const [event, handler] of bindings) video.addEventListener(event, handler);
-  return {
-    gate,
-    detach: () => {
-      bindings.forEach(([event, handler]) => video.removeEventListener(event, handler));
-      gate.release();
-    },
-  };
 }
