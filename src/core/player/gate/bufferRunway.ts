@@ -77,9 +77,10 @@ export function bufferedToEnd(video: HTMLVideoElement): boolean {
 
 /**
  * True once the element may (re)start: the runway is there, or the file has no more to give.
- * `edgeIsFinal` false = a live MPEG-TS pipe, which never ends: WebKit grows its MSE `duration`
+ * `edgeIsFinal` false = a live MPEG-TS pipe still streaming: WebKit grows its MSE `duration`
  * with every append, so "buffered to its end" would hold on the first bytes (measured
- * 2026-12-01: Safari released the gate at 1.2 s of a 6 s runway). Chromium keeps it Infinity.
+ * 2026-12-01: Safari released the gate at 1.2 s of a 6 s runway; Chromium keeps it Infinity).
+ * Once the pipe has finished (a provider's short "too many connections" slate) the end is real.
  */
 export function runwayReady(
   video: HTMLVideoElement,

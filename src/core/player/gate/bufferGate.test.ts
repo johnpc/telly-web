@@ -160,7 +160,7 @@ describe('bufferGate', () => {
   it('a live pipe never counts as buffered to its end (WebKit grows the live MSE duration)', () => {
     const v = video(1.2, 0);
     defineReadOnly(v, 'duration', 1.2);
-    const live = attachBufferGate(v, { live: true, buffer: thresholdsFor('Small') }, false);
+    const live = attachBufferGate(v, { live: true, buffer: thresholdsFor('Small') }, () => false);
     fire(v, 'play');
     fire(v, 'durationchange');
     expect(live.gate.current.kind).toBe('Starting');

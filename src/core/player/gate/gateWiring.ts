@@ -25,7 +25,7 @@ export const HOLD_POLL_MS = 250;
 export function attachBufferGate(
   video: HTMLVideoElement,
   options: LoadOptions,
-  edgeIsFinal = true,
+  edgeIsFinal: () => boolean = () => true,
 ): { gate: BufferGate; detach: () => void } {
   const thresholds = options.buffer ?? thresholdsFor('Small');
   const gate = new BufferGate(video, thresholds, options.runway, edgeIsFinal);

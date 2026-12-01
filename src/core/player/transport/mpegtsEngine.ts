@@ -70,9 +70,15 @@ export class MpegtsTransport implements Transport {
     const [lib, probe] = await Promise.all([this.loadLib(), this.probe(url)]);
     if (generation !== this.generation) return;
     const live = isLivePipe(options, probe);
-    this.player = startPlayer(lib, video, url, live, options, listener);
-    // A live pipe has no end to be buffered to (see `runwayReady`); a TS file does.
-    this.detachGate = attachBufferGate(video, options, !live).detach;
+    const player = startPlayer(lib, video, url, live, options, listener);
+    this.player = player;
+    // A live pipe's buffered end is not its end until the download finishes (see `runwayReady`):
+    // a provider's one-stream slate does finish, and must play out to Ended to be recognised.
+    let finished = !live;
+    player.on(lib.Events.LOADING_COMPLETE, () => {
+      finished = true;
+    });
+    this.detachGate = attachBufferGate(video, options, () => finished).detach;
     listener.onTracksChanged(NO_TRACKS);
   }
 

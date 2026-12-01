@@ -40,7 +40,8 @@ export class BufferGate {
     private readonly video: HTMLVideoElement,
     private readonly thresholds: BufferThresholds,
     private readonly runway: RunwayStore = new RunwayStore(),
-    private readonly edgeIsFinal = true,
+    /** False while a live pipe is still streaming: its buffered end is not the media's end. */
+    private readonly edgeIsFinal: () => boolean = () => true,
   ) {
     // Nothing of the new stream has arrived yet; the element may still report the old one's ranges.
     this.runway.set({ ahead: 0, need: thresholds.runwaySec });
@@ -88,7 +89,7 @@ export class BufferGate {
     const s = this.state;
     if (s.kind !== 'Starting' && s.kind !== 'Holding') return;
     this.publish();
-    if (!runwayReady(this.video, this.thresholds, this.edgeIsFinal)) return this.hold(s);
+    if (!runwayReady(this.video, this.thresholds, this.edgeIsFinal())) return this.hold(s);
     this.state = { kind: 'Playing' };
     this.stepOverGap();
     safePlay(this.video, () => this.blocked());

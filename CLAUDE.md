@@ -470,3 +470,8 @@ connection/ telemetry/ video/`) and `scripts/measure-playback.mjs` is the
   on every `play()`, and the gate held/released ~2,800 times before Chromium stepped over
   it; the gate now steps over holes of ≤ 1 s (`gapTarget`) and never jumps to a far range.
   The wiring moved to `src/core/player/gate/gateWiring.ts` (file-length gate).
+- 2026-12-01 — **The live-pipe opt-out ends when the pipe does.** CI's multiview leg caught it:
+  a one-stream provider answers a second connection with a ~710 KB slate that then ends, and
+  `StreamConcurrency` needs that slate to reach Ended. With the "buffered to its end" shortcut
+  off for every live pipe, the slate sat under the 6 s runway forever. mpegts.js now reports
+  `LOADING_COMPLETE` to the gate, so a finished pipe's end counts again.
