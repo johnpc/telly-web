@@ -9,7 +9,7 @@ import { resolveStreamUrl } from '@/core/net/streamUrl';
 import { AttemptLog, Deadline, type FeedAttempt } from './feedAttempt';
 import { networkFailure } from './feedFailureRules';
 import { readCounting } from './feedBody';
-import { httpStatus, type PlaylistLoadFailure, timedOut } from './playlistLoadFailure';
+import { httpStatus, type PlaylistLoadFailure, timedOut, UNREACHABLE } from './playlistLoadFailure';
 
 export const DEFAULT_FEED_TIMEOUT_MS = 60_000;
 
@@ -87,8 +87,11 @@ async function readBody(ctx: RunContext, response: Response): Promise<FeedResult
       ctx.log.bytes = bytes;
     });
     return { ok: true, body, attempt: ctx.log.snapshot() };
-  } catch (error) {
-    return failed(ctx, failureFor(error, ctx));
+  } catch {
+    // The headers already arrived, so no CORS or mixed-content verdict can
+    // explain this: the connection died mid-body (or ran out of time).
+    const { elapsedMs, bytes } = ctx.log.snapshot();
+    return failed(ctx, ctx.deadline.expired ? timedOut(elapsedMs, bytes) : UNREACHABLE);
   }
 }
 

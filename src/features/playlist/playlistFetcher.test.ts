@@ -137,6 +137,23 @@ describe('playlistFetcher', () => {
     }
   });
 
+  it('blames nothing it cannot prove when the body dies after the headers', async () => {
+    // A CORS or mixed-content verdict is impossible here: the response arrived.
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('#EXTM3U\n'));
+              controller.error(new TypeError('network error'));
+            },
+          }),
+        ),
+    ) as unknown as typeof fetch;
+    const result = await fetchPlaylist('http://p/list.m3u', { fetchImpl, pageProtocol: 'https:' });
+    expect(result).toMatchObject({ ok: false, failure: { kind: 'UNREACHABLE' } });
+  });
+
   it('fetches bytes and forwards an abort signal', async () => {
     const controller = new AbortController();
     const fetchImpl = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]))) as unknown as typeof fetch;
