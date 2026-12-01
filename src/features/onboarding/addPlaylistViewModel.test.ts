@@ -1,4 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import {
+  CORS_BLOCKED,
+  httpStatus,
+  INVALID_URL,
+  NO_CHANNELS,
+  PlaylistLoadError,
+  UNREACHABLE,
+} from '@/features/playlist/playlistLoadFailure';
 import { AddPlaylistViewModel, type WizardDeps } from './addPlaylistViewModel';
 
 const playlistBody =
@@ -42,7 +50,7 @@ describe('AddPlaylistViewModel', () => {
     vm.chooseType('M3U');
     vm.setUrl('ftp://example.com/playlist.m3u');
     vm.submitUrl();
-    expect(vm.state).toMatchObject({ step: 'URL_ENTRY', error: 'INVALID_URL' });
+    expect(vm.state).toMatchObject({ step: 'URL_ENTRY', error: INVALID_URL });
     vm.setUrl('http://example.com/playlist.m3u');
     expect(vm.state.error).toBeNull();
   });
@@ -72,11 +80,16 @@ describe('AddPlaylistViewModel', () => {
     expect(persist).not.toHaveBeenCalled();
   });
 
-  it('reports a load failure for an unreachable URL and for a playlist without channels', async () => {
-    const failed = await processed(() => Promise.reject(new Error('HTTP 404')));
-    expect(failed.state).toMatchObject({ step: 'URL_ENTRY', error: 'LOAD_FAILED' });
+  it('reports the typed cause of a failed load, and NO_CHANNELS for an empty playlist', async () => {
+    const status = await processed(() => Promise.reject(new PlaylistLoadError(httpStatus(403))));
+    expect(status.state).toMatchObject({ step: 'URL_ENTRY', error: { kind: 'HTTP_STATUS', status: 403 } });
+    const blocked = await processed(() => Promise.reject(new PlaylistLoadError(CORS_BLOCKED)));
+    expect(blocked.state).toMatchObject({ step: 'URL_ENTRY', error: CORS_BLOCKED });
+    // An unknown throw is never dressed up as a known cause.
+    const odd = await processed(() => Promise.reject(new Error('boom')));
+    expect(odd.state).toMatchObject({ step: 'URL_ENTRY', error: UNREACHABLE });
     const empty = await processed(() => Promise.resolve('<html>not an m3u</html>'));
-    expect(empty.state).toMatchObject({ step: 'URL_ENTRY', error: 'LOAD_FAILED' });
+    expect(empty.state).toMatchObject({ step: 'URL_ENTRY', error: NO_CHANNELS });
   });
 
   it('drops a load that BACK cancelled while processing', async () => {

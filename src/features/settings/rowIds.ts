@@ -32,6 +32,14 @@ const coreRowIds = {
   PLAYLIST_UPDATE_ON_START: 'playlist.update_on_start',
   PLAYLIST_UPDATE_NOW: 'playlist.update_now',
   PLAYLIST_DELETE: 'playlist.delete',
+  /** Diagnostics (telly-web addition): run the real load path and report what it measured. */
+  PLAYLIST_TEST: 'playlist.test',
+  PLAYLIST_DIAGNOSTICS: 'playlist.diagnostics',
+  /** Inside the test pane: run it again / go on to the report. */
+  DIAGNOSTICS_RUN: 'diagnostics.run',
+  DIAGNOSTICS_COPY: 'diagnostics.copy',
+  /** One focusable row per report line, so the remote can scroll the whole report. */
+  DIAGNOSTICS_LINE_PREFIX: 'diagnostics_line:',
   /** Manage-groups toggle rows append the group title after the prefix. */
   PLAYLIST_GROUP_PREFIX: 'playlist_group:',
 

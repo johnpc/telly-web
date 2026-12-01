@@ -18,6 +18,14 @@ export interface PlaylistRow {
   epgLastUpdatedMs: number;
   /** v13: the last EPG attempt that fetched nothing (EpgFreshness backoff). */
   epgFailedAtMs: number;
+  /**
+   * Web addition (no Room twin): the last failed load as serialized JSON —
+   * `PlaylistLoadFailure` encoded by the playlist slice, so this layer stays
+   * ignorant of the union. Null once a load succeeds.
+   */
+  lastFailure: string | null;
+  /** When `lastFailure` was recorded; 0 = never failed. */
+  lastFailureAtMs: number;
 }
 
 /** Per-channel user state that must survive playlist refreshes (Room `ChannelFlags`). */

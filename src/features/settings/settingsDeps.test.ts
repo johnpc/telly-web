@@ -11,7 +11,7 @@ describe('defaultSettingsDeps', () => {
     const deps = defaultSettingsDeps(settings, noopCallbacks, { versionName: 'x' });
     expect(deps.versionName).toBe('x');
     expect(deps.parental.isEnabled).toBe(false);
-    expect(await deps.updatePlaylist('http://127.0.0.1:1/nope.m3u')).toBe(false);
+    expect(await deps.updatePlaylist('http://127.0.0.1:1/nope.m3u')).not.toBeNull();
     expect(await deps.changePlaylistUrl('http://none', 'http://none2')).toBe(false);
     expect(await deps.updateEpgNow()).toBe(0);
     localStorage.setItem(`${STORAGE_PREFIX}${SEARCH_HISTORY_KEY}`, 'q');

@@ -3,7 +3,7 @@ import type { WizardEditor } from './useWizardEditor';
 import { WizardActionRowScreen } from './WizardActionRowScreen';
 import { WizardFieldEditorScreen } from './WizardFieldEditorScreen';
 import { WIZARD_DIMS } from './wizardDims';
-import { WIZARD_ERROR_TEXT, type WizardError } from './wizardState';
+import { type WizardFailure, wizardErrorText } from './wizardFailure';
 
 interface UrlFieldProps {
   label: string;
@@ -56,13 +56,13 @@ export function WizardClipboardRowScreen({
 }
 
 /** Inline validation/load error rendered under the URL row. */
-export function WizardUrlErrorScreen({ error }: { error: WizardError }): JSX.Element {
+export function WizardUrlErrorScreen({ error }: { error: WizardFailure }): JSX.Element {
   return (
     <p
       className={`${WIZARD_DIMS.actionWidth} pl-[calc(14*var(--dp))] text-[calc(14*var(--dp))] leading-[calc(19*var(--dp))] text-telly-error`}
       role="alert"
     >
-      {WIZARD_ERROR_TEXT[error]}
+      {wizardErrorText(error)}
     </p>
   );
 }

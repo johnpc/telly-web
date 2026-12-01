@@ -38,6 +38,8 @@ describe('useRecordings', () => {
       lastUpdatedMs: 0,
       epgLastUpdatedMs: 0,
       epgFailedAtMs: 0,
+      lastFailure: null,
+      lastFailureAtMs: 0,
     });
     await channels.replaceForPlaylist(playlistId, [channelImport('News One')]);
     const [channel] = await channels.all();

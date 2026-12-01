@@ -1,6 +1,8 @@
 import type { M3uPlaylist } from '@/features/playlist/m3uTypes';
 import type { AddPlaylistViewModel } from './addPlaylistViewModel';
+import { INVALID_URL } from '@/features/playlist/playlistLoadFailure';
 import { isHttpUrl } from './playlistSummary';
+import { SAVE_FAILED } from './wizardFailure';
 import type { WizardUiState } from './wizardState';
 
 /**
@@ -31,14 +33,14 @@ export async function finishEpg(vm: AddPlaylistViewModel): Promise<void> {
   if (vm.state.step !== 'EPG_URL' || vm.parsed === null) return;
   const epgUrl = epgUrlOf(vm);
   if (epgUrl === undefined) {
-    vm.patch({ error: 'INVALID_URL' });
+    vm.patch({ error: INVALID_URL });
     return;
   }
   vm.patch({ step: 'SAVING' });
   vm.patch(await persistWizard(vm, { ...vm.parsed, epgUrl }));
 }
 
-/** The write's outcome as a state patch: DONE, or back on the step with the load-failed copy. */
+/** The write's outcome as a state patch: DONE, or back on the step with the save-failed copy. */
 async function persistWizard(
   vm: AddPlaylistViewModel,
   playlist: M3uPlaylist,
@@ -47,6 +49,6 @@ async function persistWizard(
     await vm.deps.persist(vm.state.url.trim(), playlist, vm.state.name.trim() || null);
     return { step: 'DONE' };
   } catch {
-    return { step: 'EPG_URL', error: 'LOAD_FAILED' };
+    return { step: 'EPG_URL', error: SAVE_FAILED };
   }
 }

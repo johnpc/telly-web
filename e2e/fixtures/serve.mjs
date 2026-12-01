@@ -101,15 +101,75 @@ function sendBody(res, path, start, end) {
   pace(res, readFileSync(path).subarray(start, end + 1), start, bytesPerSecond(path));
 }
 
+// ---- misbehaving providers (the @playlist-diagnostics leg) -----------------
+// Real IPTV failures a static file cannot express. `/control/break` flips the
+// flaky playlist from working to 403 so a scenario can prove the stored
+// "last load failure" the way a provider actually produces it: it worked
+// when the playlist was added, and stopped working later.
+let flakyBroken = false;
+
+/** A playlist URL shaped like an Xtream credential path, so redaction is provable. */
+const CREDENTIAL_PATH = '/live/johnny/s3cret/1.m3u';
+const PLAYLIST_FILE = join(ROOT, 'playlist.m3u');
+const m3u = () => readFileSync(PLAYLIST_FILE);
+
+const FORBIDDEN = { status: 403, type: 'text/plain', body: () => 'Forbidden' };
+const BROKEN = {
+  '/broken/403.m3u': FORBIDDEN,
+  '/broken/login.m3u': {
+    status: 200,
+    type: 'text/html',
+    body: () => '<!DOCTYPE html>\n<html><body>Please log in</body></html>\n',
+  },
+  '/broken/empty.m3u': { status: 200, type: 'audio/x-mpegurl', body: () => '' },
+  '/broken/no-channels.m3u': { status: 200, type: 'audio/x-mpegurl', body: () => '#EXTM3U\n' },
+  '/flaky/playlist.m3u': {
+    status: 200,
+    type: 'audio/x-mpegurl',
+    body: () => m3u(),
+    broken: () => flakyBroken,
+  },
+  [CREDENTIAL_PATH]: { status: 200, type: 'audio/x-mpegurl', body: () => m3u() },
+};
+
+/** True when the request was a misbehaving-provider fixture and has been answered. */
+function serveBroken(pathname, res) {
+  if (pathname === '/control/break') {
+    flakyBroken = true;
+    return !!res.writeHead(200, { 'Content-Type': 'text/plain' }).end('broken');
+  }
+  const fixture = BROKEN[pathname];
+  if (fixture === undefined) return false;
+  const answer = fixture.broken?.() ? FORBIDDEN : fixture;
+  res.writeHead(answer.status, { 'Content-Type': answer.type });
+  res.end(answer.body());
+  return true;
+}
+
+/** `/nocors/<file>`: the same file with NO CORS headers — a browser-blocked provider. */
+function withoutCors(pathname, res) {
+  if (!pathname.startsWith('/nocors/')) return null;
+  for (const header of [
+    'Access-Control-Allow-Origin',
+    'Access-Control-Allow-Headers',
+    'Access-Control-Expose-Headers',
+  ]) {
+    res.removeHeader(header);
+  }
+  return pathname.slice('/nocors'.length);
+}
+
 createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
-  const path = normalize(join(ROOT, decodeURIComponent(url.pathname)));
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', '*');
   res.setHeader(
     'Access-Control-Expose-Headers',
     'Content-Length, Content-Range, Accept-Ranges, X-Fixture-Throttle',
   );
+  if (serveBroken(url.pathname, res)) return undefined;
+  const plain = withoutCors(url.pathname, res) ?? decodeURIComponent(url.pathname);
+  const path = normalize(join(ROOT, plain));
   if (req.method === 'OPTIONS') return res.writeHead(204).end();
   if (!path.startsWith(ROOT) || !existsSync(path) || statSync(path).isDirectory())
     return res.writeHead(404).end();

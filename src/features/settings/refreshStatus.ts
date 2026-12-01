@@ -2,7 +2,7 @@
 // Update all playlists / Update EPG): the row whose work is in flight, then
 // the completion message shown briefly once it lands (Android `RefreshStatus`).
 // @stateMachine('Manual refresh')
-import { ValueStore } from './valueStore';
+import { ValueStore } from '@/core/state/valueStore';
 
 export type RefreshStatus =
   { kind: 'idle' } | { kind: 'busy'; rowId: string } | { kind: 'message'; text: string };

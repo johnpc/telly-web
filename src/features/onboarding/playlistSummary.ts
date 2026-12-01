@@ -1,4 +1,5 @@
 import type { M3uChannel } from '@/features/playlist/m3uTypes';
+import { parseFeedUrl } from '@/features/playlist/playlistFetcher';
 import { isVod } from '@/features/playlist/vodClassifier';
 
 /**
@@ -25,15 +26,8 @@ export function groupCount(channels: readonly M3uChannel[]): number {
   return groups.size;
 }
 
-/** OkHttp's `toHttpUrlOrNull()`: an absolute http(s) URL with a host. */
-export function parseHttpUrl(text: string): URL | null {
-  try {
-    const url = new URL(text);
-    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== '' ? url : null;
-  } catch {
-    return null;
-  }
-}
+/** OkHttp's `toHttpUrlOrNull()`: an absolute http(s) URL with a host (the fetcher's own rule). */
+export const parseHttpUrl = parseFeedUrl;
 
 export function isHttpUrl(text: string): boolean {
   return parseHttpUrl(text) !== null;

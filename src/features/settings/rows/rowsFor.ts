@@ -11,6 +11,8 @@ import {
   appearanceRows,
   appearanceTvGuideRows,
 } from './appearanceRows';
+import { copyMessage } from '@/features/diagnostics';
+import { playlistDiagnosticsRows, playlistReportRows, playlistTestRows } from './diagnosticsRows';
 import { epgRows, epgSourceDetailRows, epgSourcesRows } from './epgRows';
 import { generalRows } from './generalRows';
 import { blockedChannelRows, parentalRows } from './parentalRows';
@@ -54,7 +56,11 @@ function sectionRows(
 function playlistDetail(url: string, s: SettingsRepository, feeds: SettingsFeeds): SettingsRow[] {
   const item = feeds.playlists.find((p) => p.url === url);
   if (item === undefined) return [];
-  return playlistDetailRows(s, item, feeds.epgSources.filter((source) => source.playlistUrl === url).length);
+  const sources = feeds.epgSources.filter((source) => source.playlistUrl === url).length;
+  return [
+    ...playlistDetailRows(s, item, sources),
+    ...playlistDiagnosticsRows(feeds.playlistHealth.find((health) => health.url === url)),
+  ];
 }
 
 function playlistGroups(url: string, s: SettingsRepository, feeds: SettingsFeeds): SettingsRow[] {
@@ -96,6 +102,10 @@ export function rowsFor(
   if (pane.kind === 'Section') return sectionRows(pane.section, s, feeds, versionName);
   if (pane.kind === 'PlaylistDetail') return playlistDetail(pane.url, s, feeds);
   if (pane.kind === 'PlaylistGroups') return playlistGroups(pane.url, s, feeds);
+  if (pane.kind === 'PlaylistTest') return playlistTestRows(pane.url, feeds.diagnostics);
+  if (pane.kind === 'PlaylistReport') {
+    return playlistReportRows(feeds.diagnostics, copyMessage(feeds.diagnostics.copy));
+  }
   if (pane.kind === 'EpgSourceDetail') return epgSourceDetail(pane.sourceId, feeds);
   return LEAF_BUILDERS[pane.kind]?.(s, feeds) ?? [];
 }

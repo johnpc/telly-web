@@ -2,7 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { ChannelRow } from '@/core/db/types';
 import { type PlayerEngine, useLeasedEngine } from '@/core/player';
+import { useSessionRecorder } from '@/features/diagnostics';
 import { type PlaybackDeps, playbackDeps } from './playbackDeps';
+import { recordedChannelOf } from './recordedChannel';
 import type { TuneController } from './tuneController';
 import type { TunedStream } from './tunedStream';
 
@@ -25,6 +27,9 @@ export function usePlaybackSession(deps: PlaybackDeps = playbackDeps): PlaybackS
   const tuner = useTuner(deps, engine);
   useChannelFeed(tuner, channels);
   const playing = useTunedStream(deps);
+  // Both hosts of the shared engine (guide preview and fullscreen) come
+  // through here, so one recorder covers every channel play.
+  useSessionRecorder(engine, recordedChannelOf(playing));
   return sessionOf(engine, tuner, channels, playing);
 }
 

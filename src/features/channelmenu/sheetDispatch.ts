@@ -20,6 +20,8 @@ export interface SheetHost {
   selectedGroup(): string;
   pushBlockPin(channel: ChannelRow, mode: BlockPinMode): void;
   pushDescription(channel: ChannelRow): void;
+  /** telly-web's "Stream info": the current stream's live playback facts. */
+  pushStreamInfo(): void;
   /** Replaces the sheet; its BACK lands on the host, never back on the sheet. */
   showChannelOptions(channel: ChannelRow): void;
   openGroupTool(item: SheetItem, channel: ChannelRow): void;
@@ -44,6 +46,7 @@ const RUNS: Readonly<Record<PlayerMenuRoute, Run>> = {
   MyListToggle: (host, _actions, channel) => host.actThenReset(() => host.toggleMyList(channel)),
   ToggleBlock: (host, actions, channel) => host.pushBlockPin(channel, actions.blockMode()),
   Description: (host, _actions, channel) => host.pushDescription(channel),
+  StreamInfo: (host) => host.pushStreamInfo(),
   ChannelOptions: (host, _actions, channel) => host.showChannelOptions(channel),
   Record: (host, _actions, channel) => host.record(channel),
   CustomRecording: (host, _actions, channel) => host.customRecording(channel),

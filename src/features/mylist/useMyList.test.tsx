@@ -18,6 +18,8 @@ describe('useMyList', () => {
       lastUpdatedMs: 0,
       epgLastUpdatedMs: 0,
       epgFailedAtMs: 0,
+      lastFailure: null,
+      lastFailureAtMs: 0,
     });
     await channels.replaceForPlaylist(1, [channelImport('News One'), channelImport('News One HD')]);
     const now = 1_000_000;

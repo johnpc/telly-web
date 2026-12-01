@@ -16,7 +16,7 @@ import {
   type SettingsPane,
   type SettingsUiState,
 } from './settingsUiState';
-import { ValueStore } from './valueStore';
+import { ValueStore } from '@/core/state/valueStore';
 
 /**
  * State holder for the right-sheet settings stack (port of Android

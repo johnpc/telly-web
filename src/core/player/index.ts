@@ -34,7 +34,7 @@ export {
 } from './transport/createEngine';
 export { WebPlayerEngine } from './engine/webPlayerEngine';
 export type { EngineDeps } from './engine/engineDeps';
-export { createVideoElement, VIDEO_TESTID } from './video/videoElement';
+export { createVideoElement, playbackQualityOf, VIDEO_TESTID } from './video/videoElement';
 export {
   useEnginePaused,
   useEngineState,

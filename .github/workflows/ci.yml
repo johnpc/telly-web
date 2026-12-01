@@ -58,6 +58,7 @@ jobs:
             catch-up,
             playback-throttled,
             multiview,
+            playlist-diagnostics,
           ]
     steps:
       - uses: actions/checkout@v4

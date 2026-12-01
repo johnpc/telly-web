@@ -40,6 +40,7 @@ export function playbackSheetHost(menu: PlaybackMenuHandler): SheetHost {
     selectedGroup: () => menu.sheetGroup,
     pushBlockPin: (channel, mode) => menu.show({ kind: 'BlockPin', channel, mode, back: menu.overlay }),
     pushDescription: (channel) => menu.show({ kind: 'Description', channel, back: menu.overlay }),
+    pushStreamInfo: () => menu.show({ kind: 'StreamInfo', back: menu.overlay }),
     showChannelOptions: (channel) =>
       menu.show({
         kind: 'ChannelOptions',

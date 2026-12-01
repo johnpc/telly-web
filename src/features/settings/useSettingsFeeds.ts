@@ -9,9 +9,15 @@ import { useSettingsRepository } from '@/core/settings/settingsContext';
 import { TellySettings } from '@/core/settings/tellySettings';
 import { useSettingValue } from '@/core/settings/useSetting';
 import { useAutoBackupStatus } from './backup/autoBackupEngine';
-import { toPlaylistItems } from './playlistItems';
+import { toPlaylistHealth, toPlaylistItems } from './playlistItems';
 import { toReminderItems } from './reminderItems';
-import { EMPTY_FEEDS, type RecordingStorageInfo, type SettingsFeeds } from './settingsFeeds';
+import {
+  type DiagnosticsFeed,
+  EMPTY_FEEDS,
+  NO_DIAGNOSTICS,
+  type RecordingStorageInfo,
+  type SettingsFeeds,
+} from './settingsFeeds';
 
 /** `navigator.storage.estimate()` where it exists (jsdom and old TV browsers lack it). */
 function browserEstimate(): Promise<StorageEstimate> {
@@ -33,10 +39,13 @@ export async function recordingStorage(
 }
 
 /** The live data feeds every deeper settings pane joins (Android `SettingsFeeds`). */
-export function useSettingsFeeds(): SettingsFeeds {
+export function useSettingsFeeds(diagnostics: DiagnosticsFeed = NO_DIAGNOSTICS): SettingsFeeds {
   const queried = useFeedQueries();
   const autoBackup = useAutoBackupStatus();
-  return useMemo(() => ({ ...EMPTY_FEEDS, ...queried, autoBackup }), [queried, autoBackup]);
+  return useMemo(
+    () => ({ ...EMPTY_FEEDS, ...queried, autoBackup, diagnostics }),
+    [queried, autoBackup, diagnostics],
+  );
 }
 
 /** The Dexie-backed feeds; each is absent until its first read resolves. */
@@ -47,6 +56,7 @@ function useFeedQueries(): Partial<SettingsFeeds> {
     async () => toPlaylistItems(await playlistRepository.all(), await channelRepository.all()),
     [],
   );
+  const playlistHealth = useLiveQuery(async () => toPlaylistHealth(await playlistRepository.all()), []);
   const epgSources = useLiveQuery(() => epgSourceRepository.all(), []);
   const reminders = useLiveQuery(
     async () =>
@@ -64,14 +74,15 @@ function useFeedQueries(): Partial<SettingsFeeds> {
   const recording = useLiveQuery(() => recordingStorage(), []);
   return useMemo(
     () =>
-      definedOnly<Omit<SettingsFeeds, 'autoBackup'>>({
+      definedOnly<Omit<SettingsFeeds, 'autoBackup' | 'diagnostics'>>({
         playlists,
+        playlistHealth,
         epgSources,
         reminders,
         blockedChannels,
         recording,
       }),
-    [playlists, epgSources, reminders, blockedChannels, recording],
+    [playlists, playlistHealth, epgSources, reminders, blockedChannels, recording],
   );
 }
 

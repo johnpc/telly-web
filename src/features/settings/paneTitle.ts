@@ -5,6 +5,8 @@ import type { SettingsPane } from './settingsUiState';
 
 const FIXED_TITLES: Readonly<Record<string, string>> = {
   PlaylistGroups: 'Manage groups',
+  PlaylistTest: 'Test playlist',
+  PlaylistReport: 'Diagnostics report',
   EpgSources: 'EPG sources',
   RemoteTvGuide: 'TV guide',
   RemotePlayer: 'Player',
