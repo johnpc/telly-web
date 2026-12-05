@@ -530,7 +530,12 @@ close`); `conformance.py http://127.0.0.1:8090` passes 17/17 with the checker
     — `UserPaused` forever with 16 s buffered. Owned pauses are now a count
     (each `pause()` on an unpaused element fires exactly one event), and the
     gate's mode is on the element as `data-gate` beside `data-state`, so a
-    stuck wait can be read off the DOM. **(6) Acceptance** `@stream-resilience` (CI leg): 15 scenarios, one
+    stuck wait can be read off the DOM. Live probe through the relay, 90 s, Small (`measure-playback.mjs`, before =
+    `main`, after = this build, cold then warm): before 0 rebuffers / 0 stalled /
+    0 dropped twice (runway 4.7-7.5 s), after 0 / 0 / 67 and 0 / 0 / 58 (runway
+    4.5-6.7 s); re-measured back to back minutes later the untouched before
+    build stalled 11 s with 65 dropped and the after build ran 0 / 0 / 0
+    (runway 5.7-8.0 s) — the drops are the hour's line, not the change. **(6) Acceptance** `@stream-resilience` (CI leg): 15 scenarios, one
     per stageable row; the Given rewrites the channel's stream request to the
     catalog and cold-starts the app; budgets are measured between recorded
     observations (the tune, the first frame, the picture stopping, the pill, the
