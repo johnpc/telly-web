@@ -26,9 +26,10 @@ export function attachBufferGate(
   video: HTMLVideoElement,
   options: LoadOptions,
   edgeIsFinal: () => boolean = () => true,
+  complete: () => boolean = () => true,
 ): { gate: BufferGate; detach: () => void } {
   const thresholds = options.buffer ?? thresholdsFor('Small');
-  const gate = new BufferGate(video, thresholds, options.runway, edgeIsFinal);
+  const gate = new BufferGate(video, thresholds, options.runway, edgeIsFinal, complete);
   const bindings: [string, () => void][] = [
     ['play', () => gate.onPlay()],
     ['pause', () => gate.onPause()],

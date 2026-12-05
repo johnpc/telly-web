@@ -470,6 +470,21 @@ connection/ telemetry/ video/`) and `scripts/measure-playback.mjs` is the
   on every `play()`, and the gate held/released ~2,800 times before Chromium stepped over
   it; the gate now steps over holes of ≤ 1 s (`gapTarget`) and never jumps to a far range.
   The wiring moved to `src/core/player/gate/gateWiring.ts` (file-length gate).
+- **2026-12-05** A finished catch-up archive restarted instead of returning to
+  live (CI on `main` right after the resilience merge; `catch-up` leg). The
+  resilience slice made an edge release of the buffer gate need a quarter
+  second ahead of the playhead (the live-HLS flap fix) — but a fast-forwarded
+  archive meets `waiting` at 60.00 of 60.08 s with nothing ahead, so the gate
+  held forever, `ended` could never fire, and ten seconds later the stall
+  detector read "buffering, nothing arriving" and reconnected: the archive
+  replayed from 0 (the CI trace shows exactly that sequence). The guard now
+  applies only while more media may still arrive: every transport tells the
+  gate whether the media is `complete` (mpegts.js `LOADING_COMPLETE`; hls.js
+  `latestLevelDetails.live === false`; the native element always), and a
+  complete file at its end is released unconditionally so it can end. Found
+  by instrumenting the scenario with `data-gate`/element events under CDP CPU
+  throttling; the harness's 60 s test timeout caps the step's 90 s poll, so
+  the failure read as a timeout.
 - **2026-12-04** Stream resilience (director, from the Shield: telly sat in
   "buffering" 30 s where TiviMate recovered in seconds; "reconnecting sooner
   makes a lot of sense"). The cross-client contract is telly-iffy's
