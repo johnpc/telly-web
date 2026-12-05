@@ -24,6 +24,17 @@ export function firstFrameOf(session: PlaybackSessionSummary): string {
   return session.timeToFirstFrameMs === null ? 'no frame yet' : `${session.timeToFirstFrameMs} ms`;
 }
 
+/** Below this the provider cannot keep up with playback (contract C10 names the cause). */
+export const SLOW_SOURCE_RATE = 0.95;
+
+/** "1.00× real time" / "0.70× real time — source slower than real time, playback must rebuffer" / "not measured yet". */
+export function sourceRateOf(session: PlaybackSessionSummary): string {
+  const rate = session.sourceRate;
+  if (rate === null) return 'not measured yet';
+  const label = `${rate.toFixed(2)}× real time`;
+  return rate < SLOW_SOURCE_RATE ? `${label} — source slower than real time, playback must rebuffer` : label;
+}
+
 /** The labelled rows the Stream-info overlay renders (and the report repeats). */
 export function streamInfoRows(session: PlaybackSessionSummary): [string, string][] {
   return [
@@ -34,6 +45,7 @@ export function streamInfoRows(session: PlaybackSessionSummary): [string, string
     ['Bitrate', bitrateOf(session)],
     ['First frame', firstFrameOf(session)],
     ['Stalls', String(session.stalls)],
+    ['Source rate', sourceRateOf(session)],
     ['Dropped frames', String(session.droppedFrames)],
     ['Last error', session.lastError ?? 'none'],
   ];

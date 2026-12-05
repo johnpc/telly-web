@@ -11,6 +11,8 @@ export interface KeyContext {
   keymap: () => PlayerKeymap;
   /** The blocked-channel PIN card is up: it owns every key. */
   promptOpen: () => boolean;
+  /** The Retry card is up: OK is its button's (the router's fallback clicks the focused node), every other key stays live. */
+  retryOffered?: () => boolean;
   /** Catch-up's seek / rewind-live / back keys are consulted before the live map (Android `catchup.keys.onKey`). */
   preempt?: (overlay: PlaybackOverlay, key: SimpleRemoteKey) => boolean;
 }
@@ -30,6 +32,7 @@ function settlesNumberEntry(entry: KeyContext['entry'], key: RemoteKey): boolean
 
 export function routeKey(ctx: KeyContext, key: RemoteKey): boolean {
   if (ctx.promptOpen()) return true;
+  if (key === 'OK' && ctx.retryOffered?.() === true) return false;
   const overlay = ctx.commands.overlay;
   if (isTransient(overlay)) ctx.commands.execute(KEEP_ALIVE);
   if (isDigit(key)) {

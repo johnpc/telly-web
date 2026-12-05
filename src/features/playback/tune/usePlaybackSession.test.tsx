@@ -27,9 +27,10 @@ describe('usePlaybackSession', () => {
       stop: vi.fn(),
       release: vi.fn(),
       subscribe: () => () => undefined,
-      state: { kind: 'Buffering' },
+      state: { kind: 'Buffering', attempt: 0, of: 0 },
       tracks: NO_TRACKS,
       video: null,
+      buffered: [],
       streamDetails: () => ({ width: 0, height: 0, frameRate: 0, audioChannels: 0 }),
     } as unknown as PlayerEngine & {
       release(): void;

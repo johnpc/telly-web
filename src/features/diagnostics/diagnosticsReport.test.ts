@@ -42,6 +42,7 @@ const session: PlaybackSessionSummary = {
   timeToFirstFrameMs: 6_900,
   stalls: 1,
   droppedFrames: 4,
+  sourceRate: null,
   lastError: 'networkError/fragLoadError',
   startedAtMs: 1_700_000_000_000,
 };

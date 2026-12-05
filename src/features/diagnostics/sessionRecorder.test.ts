@@ -2,13 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { EngineState, TrackSnapshot } from '@/core/player';
 import { NO_TRACKS } from '@/core/player';
 import { PlaybackSessionStore } from './playbackSession';
-import { bitrateOf, firstFrameOf, resolutionOf, streamInfoRows } from './reportPlayback';
+import { bitrateOf, firstFrameOf, resolutionOf, sourceRateOf, streamInfoRows } from './reportPlayback';
 import { pictureOf, playingLevel, SessionRecorder } from './sessionRecorder';
 
 interface FakeEngine {
   state: EngineState;
   tracks: TrackSnapshot;
   video: HTMLVideoElement | null;
+  buffered: { startMs: number; endMs: number }[];
   subscribe: (listener: () => void) => () => void;
   streamDetails: () => { width: number; height: number; frameRate: number; audioChannels: number };
   notify: () => void;
@@ -17,9 +18,10 @@ interface FakeEngine {
 function fakeEngine(video: HTMLVideoElement | null = null): FakeEngine {
   const listeners = new Set<() => void>();
   return {
-    state: { kind: 'Buffering' },
+    state: { kind: 'Buffering', attempt: 0, of: 0 },
     tracks: NO_TRACKS,
     video,
+    buffered: [],
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -86,6 +88,36 @@ describe('SessionRecorder', () => {
     recorder.stop();
     video.dispatchEvent(new Event('waiting'));
     expect(store.last?.stalls).toBe(2);
+  });
+
+  it('measures the source rate from the first frame — media seconds delivered per wall second (C10)', () => {
+    const engine = fakeEngine();
+    const store = new PlaybackSessionStore();
+    let now = 0;
+    const recorder = new SessionRecorder(engine, store, () => now);
+    recorder.start(START);
+    engine.buffered = [{ startMs: 0, endMs: 6_000 }];
+    engine.state = { kind: 'Playing' };
+    engine.notify();
+    expect(store.last?.sourceRate).toBeNull();
+    // 20 s later the buffered end moved 14 s: a 0.7× source (the first 10 s are too short to judge).
+    now = 9_000;
+    engine.buffered = [{ startMs: 0, endMs: 12_300 }];
+    engine.notify();
+    expect(store.last?.sourceRate).toBeNull();
+    now = 20_000;
+    engine.buffered = [{ startMs: 0, endMs: 20_000 }];
+    engine.notify();
+    expect(store.last?.sourceRate).toBe(0.7);
+    const session = store.last;
+    if (session === null) throw new Error('no session');
+    expect(sourceRateOf(session)).toBe(
+      '0.70× real time — source slower than real time, playback must rebuffer',
+    );
+    expect(sourceRateOf({ ...session, sourceRate: 1.02 })).toBe('1.02× real time');
+    expect(sourceRateOf({ ...session, sourceRate: null })).toBe('not measured yet');
+    expect(streamInfoRows(session)).toContainEqual(['Source rate', sourceRateOf(session)]);
+    recorder.stop();
   });
 
   it('starting a new session replaces the old one and detaches the previous listeners', () => {
