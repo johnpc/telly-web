@@ -45,6 +45,11 @@ that is the bug.
 channels / 6 groups / 7-day EPG / catch-up on News One / HLS live / 2 VOD).
 `npm run fixtures` writes a self-contained site to `e2e/fixtures/site/`;
 `e2e/fixtures/serve.mjs` serves it on `127.0.0.1:8090` with CORS and Range.
+The same server is the stream fault catalog of the cross-client contract
+(telly-iffy `docs/stream-resilience.md`): `/iffy/<profile>/stream.ts`,
+`index.m3u8`, `seg-<n>.ts`, `/iffy/playlist.m3u`, `/reset` — profiles compose
+with `+` and take `;key=value`, unknown ones are a 400; `npm run
+fixtures:conformance` proves it against the reference checker (17/17).
 The public twin is `https://johnpc.github.io/telly/playlist.m3u`. Never put
 anything private in `e2e/fixtures/`.
 

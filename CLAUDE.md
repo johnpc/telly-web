@@ -470,6 +470,75 @@ connection/ telemetry/ video/`) and `scripts/measure-playback.mjs` is the
   on every `play()`, and the gate held/released ~2,800 times before Chromium stepped over
   it; the gate now steps over holes of ≤ 1 s (`gapTarget`) and never jumps to a far range.
   The wiring moved to `src/core/player/gate/gateWiring.ts` (file-length gate).
+- **2026-12-04** Stream resilience (director, from the Shield: telly sat in
+  "buffering" 30 s where TiviMate recovered in seconds; "reconnecting sooner
+  makes a lot of sense"). The cross-client contract is telly-iffy's
+  `docs/stream-resilience.md` (fault catalog + client rows C1-C14); this is
+  the web slice. **(1) Why it took 30 s, and why it never fired at all.**
+  `StallDetector.BUFFERING_TICKS` was 15 (30 s) on purpose, past the deepest
+  backoff — and the watchdog read "wants to play" off `!video.paused`, which
+  the buffer gate's own hold turns false, so a stalled stream under the gate
+  was never detected at all. Now the detector asks the right questions:
+  Buffering while NOTHING arrives — the transport's `receiving()` (mpegts.js's
+  loader speed sample) says no bytes AND the total buffered media has not
+  changed — for 4 ticks (8 s, inside C4's 10 s) is a stall; buffering while
+  data flows is the gate building its runway (a Large runway on a 1× pipe
+  takes 12 s) or a slow source and never one; the viewer's pause flag, not the
+  element's, is the only pause that counts. The 30 s rationale (never
+  double-kick a recovering stream) is kept by construction: the backoff state
+  is not sampled, and READY retires an armed retry. **(2) The budget is the
+  contract's.** `ReconnectPolicy` is 4 attempts at 1/2/4/8 s (C13, shared
+  with Android), restored only after 30 s of stable playback
+  (`EngineReconnector.onReady` posts the check, epoch-cancelled by any new
+  failure), never on the first READY — a channel flapping every few seconds
+  no longer retries forever. Four attempts because a dead connection costs ~8 s
+  of silence per attempt: the Retry card lands at ~50 s (C6 ≤ 60) and a
+  provider stuck on 503 at ~17 s (C8 ≤ 30). **(3) A live pipe's end is a
+  drop.** `ended` on a stream the probe saw without a Content-Length
+  reconnects on the same budget (`STREAM_ENDED`, C5) — after the buffered
+  seconds have played out, not at the socket close; a finite file, archive or
+  VOD still ends, and the one-stream slate is still recognised first. A body
+  that completes before any media (`eof`) is `EMPTY_STREAM`, an error at once.
+  A refused request names its status (`HTTP 503 from provider`). **(4) UI.**
+  `Buffering` carries the retry it is loading for, so "Reconnecting 2/4" stays
+  up from the backoff through the retry's runway until the picture is back
+  (`retryOf`); a playing picture that stops is held on the frame canvas, so
+  the resume wait shows the runway bar over the frozen frame, never the
+  channel card; and `Error` / `Ended` — rendered by NOTHING in fullscreen
+  before — is a centred card naming the cause with a focused Retry
+  (`TuneController.retune`); OK falls through the key router to that button
+  while every other key stays live (C14). Stream info gained "Source rate"
+  (media seconds delivered per wall second since the first frame; below
+  0.95× it says "source slower than real time", C10), and every reconnect is
+  a `telly-play` line (C13). **(5) The fault catalog is in the fixture
+  server**: `/iffy/<profile>/stream.ts|index.m3u8|seg-n.ts` + `/iffy/playlist.m3u`
+  - `/reset` (`e2e/fixtures/iffy/`, grammar 1:1 with `profiles.py`, unknown
+    names/keys → 400; streams are live pipes: chunked, no length, `Connection:
+close`); `conformance.py http://127.0.0.1:8090` passes 17/17 with the checker
+    untouched. No TLS listener, so `redirect;scheme=https` is documented, not
+    staged. The catalog's source is `streams/iffy-source.ts`, News One re-encoded with a
+    2 s GOP: the reference byte-slices its HLS segments, but hls.js hands a
+    mid-GOP slice to the decoder and Chromium answers `PIPELINE_ERROR_DECODE`,
+    so segments are cut at keyframes instead. Found on the way: at a live HLS
+    edge the gate released on "buffered to the end" with nothing ahead, met
+    `waiting` at once and flapped four times a second until the next segment;
+    an edge release now needs a quarter second ahead (`EDGE_MIN_SEC`). Also found by the catalog's live HLS, and real on any provider: the gate
+    tracked its own `pause()` with a boolean, but a second `play()` (the
+    engine's start, the surface re-parenting, the autoplay unlock) can land
+    before the first `pause` event is dispatched, so the gate paused twice,
+    the first event cleared the flag and the second read as the viewer's pause
+    — `UserPaused` forever with 16 s buffered. Owned pauses are now a count
+    (each `pause()` on an unpaused element fires exactly one event), and the
+    gate's mode is on the element as `data-gate` beside `data-state`, so a
+    stuck wait can be read off the DOM. **(6) Acceptance** `@stream-resilience` (CI leg): 15 scenarios, one
+    per stageable row; the Given rewrites the channel's stream request to the
+    catalog and cold-starts the app; budgets are measured between recorded
+    observations (the tune, the first frame, the picture stopping, the pill, the
+    card); web honesties (the 6 s runway makes C1/C4/C5's "playing ≤ 4-5 s" a
+    runway + 4-6 s budget here; C3's 5 s stall is absorbed by the runway and
+    needs no spinner; a browser cannot tell RST from a torn chunked body) are
+    in the feature header. Also: the settings refresh-toast unit test now uses
+    a `.invalid` host — corporate DNS resolved `p`, which took 3.5 s to fail.
 - 2026-12-01 — **The live-pipe opt-out ends when the pipe does.** CI's multiview leg caught it:
   a one-stream provider answers a second connection with a ~710 KB slate that then ends, and
   `StreamConcurrency` needs that slate to reach Ended. With the "buffered to its end" shortcut
