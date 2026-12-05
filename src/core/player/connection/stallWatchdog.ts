@@ -1,14 +1,14 @@
 // Samples playback every TICK_MS through the engine's ticker seam and asks
-// `StallDetector` whether the stream is silently wedged (frozen frame or
-// never-ending buffering with no error event). `onStall` then recovers
-// exactly like a dropped stream — the fix that used to require backing out
-// of the player and tuning again by hand. Port of Android's
-// `EngineStallWatchdog`; the ticker is injectable so tests drive ticks.
+// `StallDetector` whether the stream is silently wedged (frozen frame, or a
+// buffering wait with nothing arriving). `onStall` then recovers exactly like
+// a dropped stream — the fix that used to require backing out of the player
+// and tuning again by hand. Port of Android's `EngineStallWatchdog`; the
+// ticker is injectable so tests drive ticks.
 import type { EngineState } from './engineState';
 import type { StallDetector, StallSample } from './stallDetector';
-import { positionMsOf } from '../video/videoElement';
+import { bufferedRangesOf, positionMsOf } from '../video/videoElement';
 
-/** 2 s sampling: frozen video recovers in ~10 s, wedged buffering in ~30 s. */
+/** 2 s sampling: a frozen picture or a starved wait recovers in ~8 s. */
 export const TICK_MS = 2_000;
 
 /** Starts a repeating tick; the returned function cancels it. */
@@ -19,9 +19,26 @@ export const intervalTicker: Ticker = (intervalMs, tick) => {
   return () => clearInterval(id);
 };
 
+/** The two facts the element cannot tell by itself: the viewer's pause flag and the transport's byte flow. */
+export interface SampleContext {
+  userPaused: boolean;
+  receiving: boolean;
+}
+
+/** Total buffered media in ms, every range counted. */
+export function bufferedMsOf(video: HTMLVideoElement): number {
+  return bufferedRangesOf(video).reduce((total, range) => total + range.endMs - range.startMs, 0);
+}
+
 /** What one tick reads off the element for the detector. */
-export function sampleOf(video: HTMLVideoElement, state: EngineState): StallSample {
-  return { state: state.kind, playWhenReady: !video.paused, positionMs: positionMsOf(video) };
+export function sampleOf(video: HTMLVideoElement, state: EngineState, context: SampleContext): StallSample {
+  return {
+    state: state.kind,
+    playWhenReady: !context.userPaused,
+    positionMs: positionMsOf(video),
+    bufferedMs: bufferedMsOf(video),
+    receiving: context.receiving,
+  };
 }
 
 export class StallWatchdog {

@@ -15,6 +15,7 @@ import type { TrackSource } from '../tracks/trackPickerRows';
 import { useTrackSource } from '../tracks/useTrackSource';
 import type { PlaybackSession } from '../tune/usePlaybackSession';
 import { useGatePrompt, useInstant, useNumberDigits, useOverlay } from '../usePlaybackStores';
+import { type TroubleView, troubleOf } from './streamTrouble';
 import { type ZapWaitView, zapWaitOf } from './zapWait';
 
 /** Everything the chrome renders, read from the controller's stores and the live queries in one place. */
@@ -33,6 +34,8 @@ export interface PlaybackView {
   source: TrackSource;
   /** The wait for a tune's runway: held frame or channel card + "Buffering · 3 s of 6 s". */
   zapWait: ZapWaitView;
+  /** "Reconnecting 2/6" while a retry runs; the Retry card once the budget is spent or the stream ended. */
+  trouble: TroubleView;
 }
 
 export function usePlaybackView(session: PlaybackSession, ctl: PlaybackController): PlaybackView {
@@ -53,6 +56,7 @@ export function usePlaybackView(session: PlaybackSession, ctl: PlaybackControlle
     prompt: useGatePrompt(playbackGate.gate),
     digits: useNumberDigits(ctl.entry),
     zapWait: zapWaitOf(state, useRunway(engine), useHeldFrame(engine), channel),
+    trouble: troubleOf(state, overlay),
     panelStyle: usePanelStyle(),
     info: useCatchupInfo(ctl.catchup, usePlaybackInfo(channel, instant, details, clock), clock),
     recents: useRecentCards(session.channels, channel?.id ?? null, instant, clock),

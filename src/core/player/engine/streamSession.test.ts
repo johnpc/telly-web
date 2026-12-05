@@ -111,16 +111,25 @@ describe('StreamSession × Provider stream limit', () => {
     await loaded(2);
   });
 
-  it('alone on the line, an early end is just Ended and an error retries as before', async () => {
+  it('alone on the line, a live pipe that ends is a drop: it reconnects (C5); an error retries as before', async () => {
     engine.load(SECOND, { live: true });
     await loaded(1);
     fire(video, 'ended');
-    expect(engine.state.kind).toBe('Ended');
+    expect(engine.state).toMatchObject({ kind: 'Reconnecting', attempt: 1 });
+    expect(scheduled.map((s) => s.delayMs)).toEqual([1_000]);
     engine.load(THIRD, { live: true });
     await loaded(2);
     transport.listener?.onError('drop');
     expect(engine.state).toMatchObject({ kind: 'Reconnecting', attempt: 1 });
-    expect(scheduled).toHaveLength(1);
+    expect(scheduled).toHaveLength(2);
+  });
+
+  it('a finite stream (an archive, a file served as a channel) that ends is Ended, never retried', async () => {
+    engine.load(SECOND, { live: false, startPositionMs: 0 });
+    await loaded(1);
+    fire(video, 'ended');
+    expect(engine.state.kind).toBe('Ended');
+    expect(scheduled).toHaveLength(0);
   });
 
   it('a finite file labelled live (the probe saw a Content-Length) never counts', async () => {
@@ -139,7 +148,7 @@ describe('StreamSession × Provider stream limit', () => {
     engine.load(THIRD, { live: true });
     await loaded(2);
     fire(video, 'ended');
-    expect(engine.state.kind).toBe('Ended');
+    expect(engine.state.kind).toBe('Reconnecting');
     engine.load(SECOND, { live: true });
     await loaded(3);
     engine.stop();

@@ -11,6 +11,10 @@ import type { VideoFeed } from '../telemetry/videoFeed';
 
 export interface Wiring extends VideoEventHandlers {
   stateOf: () => EngineState;
+  /** The viewer's own pause (the gate's hold is not one). */
+  userPaused: () => boolean;
+  /** The current transport saw bytes since the last tick (false when it cannot tell). */
+  receiving: () => boolean;
   onStall: () => void;
   analytics: TelemetryAnalytics | null;
   feed: VideoFeed;
@@ -35,7 +39,8 @@ function startWatchdog(video: HTMLVideoElement, wiring: Wiring, ticker: Ticker):
   const watchdog = new StallWatchdog(
     new StallDetector(),
     ticker,
-    () => sampleOf(video, wiring.stateOf()),
+    () =>
+      sampleOf(video, wiring.stateOf(), { userPaused: wiring.userPaused(), receiving: wiring.receiving() }),
     wiring.onStall,
     () => wiring.analytics?.sample(),
   );

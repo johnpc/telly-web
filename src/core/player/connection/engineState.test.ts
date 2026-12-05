@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   BUFFERING,
+  buffering,
   ENDED,
   EngineStateStore,
   errorState,
@@ -8,6 +9,7 @@ import {
   isStreaming,
   PLAYING,
   reconnecting,
+  retryOf,
   sameState,
 } from './engineState';
 
@@ -15,7 +17,7 @@ describe('EngineState', () => {
   it('streams while Buffering, Playing or Reconnecting and nowhere else', () => {
     expect(isStreaming(BUFFERING)).toBe(true);
     expect(isStreaming(PLAYING)).toBe(true);
-    expect(isStreaming(reconnecting(1, 0))).toBe(true);
+    expect(isStreaming(reconnecting(1, 6, 0))).toBe(true);
     expect(isStreaming(IDLE)).toBe(false);
     expect(isStreaming(ENDED)).toBe(false);
     expect(isStreaming(errorState('boom'))).toBe(false);
@@ -26,9 +28,21 @@ describe('EngineState', () => {
     expect(sameState(PLAYING, BUFFERING)).toBe(false);
     expect(sameState(errorState('a'), errorState('a'))).toBe(true);
     expect(sameState(errorState('a'), errorState('b'))).toBe(false);
-    expect(sameState(reconnecting(1, 2), reconnecting(1, 2))).toBe(true);
-    expect(sameState(reconnecting(1, 2), reconnecting(2, 2))).toBe(false);
-    expect(sameState(reconnecting(1, 2), reconnecting(1, 3))).toBe(false);
+    expect(sameState(reconnecting(1, 6, 2), reconnecting(1, 6, 2))).toBe(true);
+    expect(sameState(reconnecting(1, 6, 2), reconnecting(2, 6, 2))).toBe(false);
+    expect(sameState(reconnecting(1, 6, 2), reconnecting(1, 6, 3))).toBe(false);
+    expect(sameState(buffering(0, 6), BUFFERING)).toBe(false);
+    expect(sameState(buffering(2, 6), buffering(2, 6))).toBe(true);
+    expect(sameState(buffering(1, 6), buffering(2, 6))).toBe(false);
+  });
+
+  it('names the retry a viewer waits on: armed (Reconnecting) or loading (Buffering past attempt 0)', () => {
+    expect(retryOf(reconnecting(2, 6, 0))).toEqual({ attempt: 2, of: 6 });
+    expect(retryOf(buffering(2, 6))).toEqual({ attempt: 2, of: 6 });
+    expect(retryOf(buffering(0, 6))).toBeNull();
+    expect(retryOf(BUFFERING)).toBeNull();
+    expect(retryOf(PLAYING)).toBeNull();
+    expect(retryOf(errorState('x'))).toBeNull();
   });
 });
 

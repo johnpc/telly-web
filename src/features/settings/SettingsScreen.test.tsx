@@ -13,7 +13,8 @@ import { TellySettings } from '@/core/settings/tellySettings';
 import { channelImport } from '@/test/dbFixtures';
 import { SettingsScreen } from './SettingsScreen';
 
-const URL = 'http://p/list.m3u';
+// `.invalid` (RFC 2606) never resolves: the "no network" the toast assertion relies on holds under any corporate DNS.
+const URL = 'http://p.invalid/list.m3u';
 const settle = (): Promise<void> => act(async () => undefined);
 const press = async (key: string): Promise<void> => {
   fireEvent.keyDown(window, { key });

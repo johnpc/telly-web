@@ -1,52 +1,30 @@
 // mpegts.js transport: raw MPEG-TS over HTTP (the IPTV default) demuxed in a
 // worker and fed to MSE. The fixture channels are `.ts` FILES served with
-// Range support, so a HEAD probe decides the mode: a Content-Length means a
-// finite file (`isLive: false`, seekable); chunked / no length means a live
-// pipe (`isLive: true`, no latency chasing — see mpegtsConfig). `lazyLoad` is off so a file keeps
-// streaming like a channel instead of pausing its download. The library is
-// imported on first use so the bundle stays small.
+// Range support, so a ranged-GET probe decides the mode: a Content-Length
+// means a finite file (`isLive: false`, seekable); chunked / no length means a
+// live pipe (`isLive: true`, no latency chasing — see mpegtsConfig). `lazyLoad`
+// is off so a file keeps streaming like a channel instead of pausing its
+// download. The transport also answers two resilience questions the engine
+// cannot read off the element: `receiving()` (bytes still arrive — the loader's
+// speed sample, so a stall is told apart from a runway build) and an
+// EMPTY_STREAM error when the body ends before any media was in it. The
+// library is imported on first use so the bundle stays small.
 import type Mpegts from 'mpegts.js';
 import type { LoadOptions } from '../engine/PlayerEngine';
 import { attachBufferGate } from '../gate/gateWiring';
-import {
-  detailsOf,
-  isLivePipe,
-  mpegtsConfig,
-  mpegtsErrorMessage,
-  type MpegtsErrorInfo,
-} from './mpegtsConfig';
+import { isLivePipe } from './mpegtsConfig';
+import { speedOf, startPlayer, wireMpegts } from './mpegtsWiring';
 import { NO_TRACKS, type TrackSnapshot } from '../engine/trackModels';
 import type { Transport, TransportListener } from './transport';
 import type { UrlProbe } from '../probe/urlProbe';
 import { probeUrl } from '../probe/urlProbe';
 
-export type MpegtsModule = typeof Mpegts;
+import type { MpegtsModule } from './mpegtsWiring';
+
+export type { MpegtsModule } from './mpegtsWiring';
 export type MpegtsLoader = () => Promise<MpegtsModule>;
 
 const importMpegts: MpegtsLoader = async () => (await import('mpegts.js')).default;
-
-function wireMpegts(player: Mpegts.Player, events: Mpegts.Events, listener: TransportListener): void {
-  player.on(events.ERROR, (type: string, detail: string, info?: MpegtsErrorInfo) =>
-    listener.onError(mpegtsErrorMessage(type, detail, info)),
-  );
-  player.on(events.MEDIA_INFO, (info: Mpegts.MSEPlayerMediaInfo) => listener.onDetails(detailsOf(info)));
-}
-
-function startPlayer(
-  lib: MpegtsModule,
-  video: HTMLVideoElement,
-  url: string,
-  isLive: boolean,
-  options: LoadOptions,
-  listener: TransportListener,
-): Mpegts.Player {
-  const player = lib.createPlayer({ type: 'mpegts', url, isLive, cors: true }, mpegtsConfig(isLive));
-  wireMpegts(player, lib.Events, listener);
-  player.attachMediaElement(video);
-  player.load();
-  if (!isLive && options.startPositionMs !== undefined) player.currentTime = options.startPositionMs / 1000;
-  return player;
-}
 
 export class MpegtsTransport implements Transport {
   readonly kind = 'mpegts';
@@ -70,16 +48,18 @@ export class MpegtsTransport implements Transport {
     const [lib, probe] = await Promise.all([this.loadLib(), this.probe(url)]);
     if (generation !== this.generation) return;
     const live = isLivePipe(options, probe);
-    const player = startPlayer(lib, video, url, live, options, listener);
+    const player = startPlayer(lib, video, url, live, options);
     this.player = player;
     // A live pipe's buffered end is not its end until the download finishes (see `runwayReady`):
     // a provider's one-stream slate does finish, and must play out to Ended to be recognised.
-    let finished = !live;
-    player.on(lib.Events.LOADING_COMPLETE, () => {
-      finished = true;
-    });
-    this.detachGate = attachBufferGate(video, options, () => finished).detach;
+    const finished = wireMpegts(player, lib.Events, listener);
+    this.detachGate = attachBufferGate(video, options, () => !live || finished()).detach;
     listener.onTracksChanged(NO_TRACKS);
+  }
+
+  /** The loader's last-second speed: 0 KB/s means the provider has gone quiet (the stall detector's byte-level fact). */
+  receiving(): boolean {
+    return speedOf(this.player?.statisticsInfo) > 0;
   }
 
   stop(): void {

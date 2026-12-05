@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PLAYING } from './engineState';
 import { StallDetector } from './stallDetector';
-import { intervalTicker, sampleOf, StallWatchdog, TICK_MS, type Ticker } from './stallWatchdog';
+import { bufferedMsOf, intervalTicker, sampleOf, StallWatchdog, TICK_MS, type Ticker } from './stallWatchdog';
+import { defineReadOnly, fakeTimeRanges } from '../testSupport';
 
 function manualTicker(): { ticker: Ticker; tick: () => void; cancelled: () => boolean } {
   let fn: (() => void) | null = null;
@@ -24,7 +25,7 @@ describe('StallWatchdog', () => {
     const watchdog = new StallWatchdog(
       new StallDetector(2, 2),
       ticker,
-      () => ({ state: 'Playing', playWhenReady: true, positionMs: 7 }),
+      () => ({ state: 'Playing', playWhenReady: true, positionMs: 7, bufferedMs: 0, receiving: false }),
       onStall,
       onSample,
     );
@@ -44,7 +45,12 @@ describe('StallWatchdog', () => {
     const { ticker, tick, cancelled } = manualTicker();
     const onStall = vi.fn();
     const v = video();
-    const watchdog = new StallWatchdog(new StallDetector(1, 1), ticker, () => sampleOf(v, PLAYING), onStall);
+    const watchdog = new StallWatchdog(
+      new StallDetector(1, 1),
+      ticker,
+      () => sampleOf(v, PLAYING, { userPaused: false, receiving: false }),
+      onStall,
+    );
     watchdog.start();
     tick();
     expect(onStall).not.toHaveBeenCalled();
@@ -54,10 +60,29 @@ describe('StallWatchdog', () => {
     watchdog.stop();
   });
 
-  it('samples the element: paused = not playWhenReady, currentTime in ms', () => {
+  it('samples the element: the user pause (not the element’s), currentTime in ms, total buffered, byte flow', () => {
     const v = video();
     v.currentTime = 1.234;
-    expect(sampleOf(v, PLAYING)).toEqual({ state: 'Playing', playWhenReady: false, positionMs: 1234 });
+    defineReadOnly(
+      v,
+      'buffered',
+      fakeTimeRanges([
+        [0, 2],
+        [5, 8.5],
+      ]),
+    );
+    expect(bufferedMsOf(v)).toBe(5_500);
+    expect(sampleOf(v, PLAYING, { userPaused: true, receiving: false })).toEqual({
+      state: 'Playing',
+      playWhenReady: false,
+      positionMs: 1234,
+      bufferedMs: 5_500,
+      receiving: false,
+    });
+    expect(sampleOf(v, PLAYING, { userPaused: false, receiving: true })).toMatchObject({
+      playWhenReady: true,
+      receiving: true,
+    });
   });
 
   it('the default ticker is a cancellable setInterval', () => {

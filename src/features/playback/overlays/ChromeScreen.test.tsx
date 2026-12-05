@@ -49,7 +49,7 @@ describe('Chrome', () => {
     expect(chrome).toHaveAttribute('data-overlay', 'None');
     expect(screen.queryByTestId('zap-wait')).toBeNull();
     act(() => {
-      engine.state = { kind: 'Buffering' };
+      engine.state = { kind: 'Buffering', attempt: 0, of: 0 };
       engine.runway = { ahead: 2.2, need: 6 };
       engine.emit();
     });
@@ -67,6 +67,36 @@ describe('Chrome', () => {
       engine.emit();
     });
     expect(screen.queryByTestId('zap-wait')).toBeNull();
+    // A retry: the pill names the attempt while it is armed AND while its re-tune buffers.
+    act(() => {
+      engine.state = { kind: 'Reconnecting', attempt: 1, of: 4, epoch: 0 };
+      engine.emit();
+    });
+    expect(screen.getByTestId('reconnecting')).toHaveTextContent('Reconnecting 1/4');
+    act(() => {
+      engine.state = { kind: 'Buffering', attempt: 1, of: 4 };
+      engine.heldFrame = { kind: 'Held' };
+      engine.emit();
+    });
+    expect(screen.getByTestId('reconnecting')).toHaveTextContent('Reconnecting 1/4');
+    expect(screen.getByTestId('runway-label')).toHaveTextContent('Buffering · 2 s of 6 s');
+    // The budget spent: a focused Retry card naming the status; OK on it re-tunes the channel.
+    act(() => {
+      engine.state = { kind: 'Error', message: 'HTTP 503 from provider' };
+      engine.heldFrame = { kind: 'Empty' };
+      engine.emit();
+    });
+    expect(screen.queryByTestId('reconnecting')).toBeNull();
+    expect(screen.getByTestId('stream-trouble-detail')).toHaveTextContent('HTTP 503 from provider');
+    expect(screen.getByTestId('stream-retry')).toHaveFocus();
+    const loads = (engine.load as ReturnType<typeof vi.fn>).mock.calls.length;
+    press('Enter');
+    expect(engine.load).toHaveBeenCalledTimes(loads + 1);
+    act(() => {
+      engine.state = { kind: 'Playing' };
+      engine.emit();
+    });
+    expect(screen.queryByTestId('stream-trouble')).toBeNull();
     act(() => ctl.commands.execute({ kind: 'ShowInfo' }));
     expect(chrome).toHaveAttribute('data-overlay', 'Info');
     expect(screen.getByTestId('info-channel')).toHaveTextContent('1 News One');

@@ -59,6 +59,7 @@ jobs:
             playback-throttled,
             multiview,
             playlist-diagnostics,
+            stream-resilience,
           ]
     steps:
       - uses: actions/checkout@v4

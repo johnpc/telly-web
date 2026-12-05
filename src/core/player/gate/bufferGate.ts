@@ -34,7 +34,10 @@ export type GateState =
 
 export class BufferGate {
   private state: GateState = { kind: 'Starting' };
-  private ownPause = false;
+  /** Gate-issued `pause()` calls whose `pause` event has not arrived yet — a count, not a flag: a second `play()`
+   *  (the engine's start, the surface re-parenting, the autoplay unlock) can land before the first event does,
+   *  and a flag then read the second event as the viewer's pause and held the stream forever (2026-12-04). */
+  private ownPauses = 0;
 
   constructor(
     private readonly video: HTMLVideoElement,
@@ -45,6 +48,12 @@ export class BufferGate {
   ) {
     // Nothing of the new stream has arrived yet; the element may still report the old one's ranges.
     this.runway.set({ ahead: 0, need: thresholds.runwaySec });
+    this.mark();
+  }
+
+  /** The gate's mode on the element (`data-gate`), beside the engine's `data-state`, so a wait can be read off the DOM. */
+  private mark(): void {
+    this.video.dataset.gate = this.state.kind;
   }
 
   get current(): GateState {
@@ -59,13 +68,15 @@ export class BufferGate {
   /** `play`: a user play while paused, or the engine's first start — held until the runway exists. */
   onPlay(): void {
     if (this.state.kind === 'UserPaused') this.state = { kind: 'Starting' };
+    this.mark();
     this.check();
   }
 
   /** `pause` not issued by the gate = the user's. */
   onPause(): void {
-    if (this.ownPause) this.ownPause = false;
+    if (this.ownPauses > 0) this.ownPauses -= 1;
     else this.state = { kind: 'UserPaused' };
+    this.mark();
   }
 
   /** `waiting` while playing: an underrun — hold until the runway is back. A playhead in a small
@@ -91,6 +102,7 @@ export class BufferGate {
     this.publish();
     if (!runwayReady(this.video, this.thresholds, this.edgeIsFinal())) return this.hold(s);
     this.state = { kind: 'Playing' };
+    this.mark();
     this.stepOverGap();
     safePlay(this.video, () => this.blocked());
   }
@@ -114,8 +126,9 @@ export class BufferGate {
 
   private hold(next: GateState): void {
     this.state = next;
+    this.mark();
     if (!this.video.paused) {
-      this.ownPause = true;
+      this.ownPauses += 1;
       this.video.pause();
     }
   }

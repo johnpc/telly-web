@@ -1,5 +1,5 @@
 import type { ChannelRow } from '@/core/db/types';
-import type { RemoteKey, SimpleRemoteKey } from '@/core/input/remoteKeys';
+import type { RemoteKey } from '@/core/input/remoteKeys';
 import type { PlayerEngine } from '@/core/player';
 import type { ParentalControls } from '@/core/settings/parentalControls';
 import type { SettingsRepository } from '@/core/settings/settingsRepository';
@@ -13,10 +13,10 @@ import type { PlaybackNavigation } from './menu/menuNavigation';
 import type { FlagActions, PlaybackMenuHandler } from './menu/playbackMenuHandler';
 import { OverlayState, type OverlayTimers } from './overlay/overlayState';
 import type { PlaybackCommands } from './overlay/playbackCommands';
-import type { PlaybackOverlay } from './overlay/playbackOverlay';
 import { playerKeymapOf } from './overlay/playerKeymap';
 import { InstantStore, Signal } from './overlay/signal';
 import { afterTune, buildCommands, buildMenu, buildNumberEntry, panelTuner } from './playbackControllerParts';
+import { buildKeyContext } from './playbackKeyContext';
 import { routeKey } from './playbackKeys';
 import type { TuneController } from './tune/tuneController';
 import type { NumberEntry } from './zap/numberEntry';
@@ -77,13 +77,7 @@ export function createPlaybackController(deps: ControllerDeps): PlaybackControll
       settings,
       clock: deps.clock ?? Date.now,
     });
-  const keys = {
-    commands,
-    entry,
-    keymap: () => playerKeymapOf(settings),
-    promptOpen: () => gate.prompt !== null,
-    preempt: (overlay: PlaybackOverlay, key: SimpleRemoteKey) => catchup.onKey(overlay, key),
-  };
+  const keys = buildKeyContext(deps, commands, entry, overlays, catchup, () => playerKeymapOf(settings));
   return {
     overlays,
     commands,

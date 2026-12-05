@@ -1,13 +1,22 @@
 // Fills a `PlaybackSessionSummary` from what the player seam already
 // publishes: the engine's connection state (first Playing = first frame,
 // Error = the message), its stream details and track snapshot (the picture
-// and the playing level's bitrate), plus two facts only the element knows —
-// `waiting` events after the first frame (rebuffers) and
-// `getVideoPlaybackQuality().droppedVideoFrames`. Observation only: the
-// recorder never calls a player method.
-import type { PlayerEngine, StreamDetails, VideoTrack } from '@/core/player';
+// and the playing level's bitrate — `sessionPicture.ts`), plus three facts only
+// the element knows — `waiting` events after the first frame (rebuffers),
+// `getVideoPlaybackQuality().droppedVideoFrames`, and how fast the buffered
+// end advances against the wall clock (the source rate, contract C10).
+// Observation only: the recorder never calls a player method.
 import { playbackQualityOf } from '@/core/player';
-import { emptySession, type PlaybackSessionStore, type PlaybackSessionSummary } from './playbackSession';
+import {
+  emptySession,
+  type PlaybackSessionStore,
+  type PlaybackSessionSummary,
+  type RateOrigin,
+  sourceRateOf,
+} from './playbackSession';
+import { type EngineFacts, pictureOf } from './sessionPicture';
+
+export { pictureOf, playingLevel } from './sessionPicture';
 
 export interface SessionStart {
   channelNumber: number;
@@ -17,44 +26,9 @@ export interface SessionStart {
   proxied: boolean;
 }
 
-type EngineFacts = Pick<PlayerEngine, 'state' | 'tracks' | 'video' | 'subscribe' | 'streamDetails'>;
-
-type Picture = Pick<PlaybackSessionSummary, 'source' | 'width' | 'height' | 'bitrate'>;
-
-const UNKNOWN_PICTURE: Picture = { source: 'unknown', width: 0, height: 0, bitrate: 0 };
-
-/** The level matching what the element renders — the only way to tell which level plays on Auto. */
-function matching(
-  videos: readonly VideoTrack[],
-  size: Pick<StreamDetails, 'width' | 'height'>,
-): VideoTrack | undefined {
-  return videos.find((video) => video.width === size.width && video.height === size.height);
-}
-
-/** The playing level: the override when set, else the level whose picture matches the element's. */
-export function playingLevel(engine: EngineFacts): VideoTrack | null {
-  const { videos, videoOverrideId } = engine.tracks;
-  const override = videos.find((video) => video.id === videoOverrideId);
-  const only = videos.length === 1 ? videos[0] : undefined;
-  return override ?? matching(videos, engine.streamDetails()) ?? only ?? null;
-}
-
-/** What the element itself reports; null while it has no picture. */
-function elementPicture(engine: EngineFacts): Picture | null {
-  const { width, height } = engine.streamDetails();
-  return width > 0 ? { source: 'video-element', width, height, bitrate: 0 } : null;
-}
-
-/** What the playing hls.js level declares; null when there is none. */
-function levelPicture(engine: EngineFacts): Picture | null {
-  const level = playingLevel(engine);
-  if (level === null || level.width <= 0) return null;
-  return { source: 'hls-level', width: level.width, height: level.height, bitrate: level.bitrate };
-}
-
-/** The picture facts and where they came from (a level wins: it alone knows the bitrate). */
-export function pictureOf(engine: EngineFacts): Picture {
-  return levelPicture(engine) ?? elementPicture(engine) ?? UNKNOWN_PICTURE;
+/** The end of the furthest buffered range in ms; 0 while nothing is buffered. */
+function bufferedEndOf(engine: EngineFacts): number {
+  return engine.buffered.reduce((end, range) => Math.max(end, range.endMs), 0);
 }
 
 /**
@@ -66,6 +40,7 @@ export class SessionRecorder {
   private summary: PlaybackSessionSummary | null = null;
   private unsubscribe: (() => void) | null = null;
   private element: HTMLVideoElement | null = null;
+  private origin: RateOrigin | null = null;
   private readonly onWaiting = (): void => this.countStall();
 
   constructor(
@@ -76,6 +51,7 @@ export class SessionRecorder {
 
   start(session: SessionStart): void {
     this.stop();
+    this.origin = null;
     this.summary = emptySession(
       session.channelNumber,
       session.channelName,
@@ -102,23 +78,36 @@ export class SessionRecorder {
     const current = this.summary;
     if (current === null) return;
     const state = this.engine.state;
-    const firstFrame =
-      current.timeToFirstFrameMs === null && state.kind === 'Playing'
-        ? this.clock() - current.startedAtMs
-        : current.timeToFirstFrameMs;
+    const now = this.clock();
     this.publish({
       ...current,
       ...pictureOf(this.engine),
-      timeToFirstFrameMs: firstFrame,
+      timeToFirstFrameMs: this.firstFrame(current, now),
       droppedFrames: this.dropped(current.droppedFrames),
       lastError: state.kind === 'Error' ? state.message : current.lastError,
+      sourceRate: this.rate(current, now),
     });
+  }
+
+  /** Time to the first frame, stamped once; the rate origin is set at that moment. */
+  private firstFrame(current: PlaybackSessionSummary, now: number): number | null {
+    const known = current.timeToFirstFrameMs;
+    if (known !== null) return known;
+    if (this.engine.state.kind !== 'Playing') return null;
+    this.origin ??= { wallMs: now, bufferedEndMs: bufferedEndOf(this.engine) };
+    return now - current.startedAtMs;
+  }
+
+  /** The source rate as of `now`, keeping the last reading while the window is too short. */
+  private rate(current: PlaybackSessionSummary, now: number): number | null {
+    return sourceRateOf(this.origin, now, bufferedEndOf(this.engine)) ?? current.sourceRate;
   }
 
   private countStall(): void {
     const current = this.summary;
     if (current === null || current.timeToFirstFrameMs === null) return;
-    this.publish({ ...current, stalls: current.stalls + 1 });
+    const rate = sourceRateOf(this.origin, this.clock(), bufferedEndOf(this.engine));
+    this.publish({ ...current, stalls: current.stalls + 1, sourceRate: rate ?? current.sourceRate });
   }
 
   private dropped(previous: number): number {

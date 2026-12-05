@@ -46,10 +46,20 @@ export function detailsOf(info: Mpegts.MSEPlayerMediaInfo): Partial<StreamDetail
 
 export interface MpegtsErrorInfo {
   msg?: string;
+  /** The HTTP status for `HttpStatusCodeInvalid`. */
+  code?: number;
 }
 
-/** `type/detail: msg` — mpegts.js reports errors as three loose arguments. */
+/** The provider answered, then the body ended before any media was in it (`Content-Length: 0`, an empty 200). */
+export const EMPTY_STREAM = 'EMPTY_STREAM';
+
+/**
+ * `type/detail: msg` — mpegts.js reports errors as three loose arguments; a
+ * refused request names its status (`HTTP 503 from provider`, contract C8).
+ */
 export function mpegtsErrorMessage(type: string, detail: string, info?: MpegtsErrorInfo): string {
+  if (detail === 'HttpStatusCodeInvalid' && typeof info?.code === 'number')
+    return `HTTP ${info.code} from provider`;
   const suffix = info?.msg === undefined ? '' : `: ${info.msg}`;
   return `${type}/${detail}${suffix}`;
 }

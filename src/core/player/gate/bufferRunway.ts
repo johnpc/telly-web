@@ -76,6 +76,14 @@ export function bufferedToEnd(video: HTMLVideoElement): boolean {
 }
 
 /**
+ * The least a release at the media's edge needs ahead of the playhead. A live HLS playlist buffered
+ * to its edge with NOTHING ahead would play, hit `waiting` at once, hold, be released by the next
+ * `progress` and so on four times a second until the next segment lands (seen 2026-12-04 on the
+ * catalog's live HLS); a quarter second ahead is a real frame to show.
+ */
+export const EDGE_MIN_SEC = 0.25;
+
+/**
  * True once the element may (re)start: the runway is there, or the file has no more to give.
  * `edgeIsFinal` false = a live MPEG-TS pipe still streaming: WebKit grows its MSE `duration`
  * with every append, so "buffered to its end" would hold on the first bytes (measured
@@ -87,5 +95,6 @@ export function runwayReady(
   thresholds: BufferThresholds,
   edgeIsFinal = true,
 ): boolean {
-  return bufferedAhead(video) >= thresholds.runwaySec || (edgeIsFinal && bufferedToEnd(video));
+  const ahead = bufferedAhead(video);
+  return ahead >= thresholds.runwaySec || (edgeIsFinal && ahead >= EDGE_MIN_SEC && bufferedToEnd(video));
 }

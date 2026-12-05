@@ -5,13 +5,11 @@
 // the one store; auto-reconnect and the stall watchdog recovering on the
 // shared budget (`StreamSession`); telemetry as a pure observer.
 import type { LoadOptions, PlayerEngine } from './PlayerEngine';
-import { scheduleOf, telemetryOf, thresholdsOf, tickerOf, type EngineDeps } from './engineDeps';
+import { reconnectorOf, telemetryOf, thresholdsOf, tickerOf, type EngineDeps } from './engineDeps';
 import { ObservableEngine } from '../connection/engineObservable';
-import { EngineReconnector } from '../connection/engineReconnector';
-import { BUFFERING, IDLE } from '../connection/engineState';
+import { IDLE } from '../connection/engineState';
 import { wireVideo } from './engineWiring';
 import type { PlaybackTelemetry } from '../telemetry/playbackTelemetry';
-import { ReconnectPolicy } from '../connection/reconnectPolicy';
 import type { Ticker } from '../connection/stallWatchdog';
 import type { StreamDetails } from '../telemetry/streamDetails';
 import { StreamSession } from './streamSession';
@@ -39,7 +37,7 @@ export class WebPlayerEngine extends ObservableEngine implements PlayerEngine {
     this.feed = new VideoFeed(() => this.telemetry?.onVideoFrame());
     this.session = new StreamSession({
       tuner: this.tuner,
-      reconnector: new EngineReconnector(deps.policy ?? new ReconnectPolicy(), scheduleOf(deps)),
+      reconnector: reconnectorOf(deps, this.telemetry),
       store: this.store,
       feed: this.feed,
       frames: this.frames,
@@ -54,11 +52,13 @@ export class WebPlayerEngine extends ObservableEngine implements PlayerEngine {
   override attach(video: HTMLVideoElement): void {
     super.attach(video);
     this.unwire = wireVideo(video, {
-      onBuffering: () => this.store.set(BUFFERING),
+      onBuffering: () => this.session.onBuffering(),
       onReady: () => this.session.onReady(),
       onEnded: () => this.session.onEnded(),
       onError: (message) => this.session.fail(message),
       stateOf: () => this.state,
+      userPaused: () => this.paused,
+      receiving: () => this.tuner.current?.receiving?.() ?? false,
       onStall: () => this.session.onStall(),
       analytics: this.analytics,
       feed: this.feed,

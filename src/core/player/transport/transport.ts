@@ -30,6 +30,8 @@ export interface Transport {
   /** Tears the library instance down and unbinds the element (which stays in the DOM). */
   stop(): void;
   readonly tracks: TrackSnapshot;
+  /** Bytes arrived from the network within the last second; absent when the library cannot tell. */
+  receiving?(): boolean;
   selectVideo(id: string | null): void;
   selectAudio(id: string): void;
   selectText(id: string | null): void;
