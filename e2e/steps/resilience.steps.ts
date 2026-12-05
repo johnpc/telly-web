@@ -237,7 +237,9 @@ Then('playback starts within {int} seconds of the retry', async ({ world }, seco
     'the Retry card closing',
     (p) => p.trouble.find((x) => !x.present && p.trouble.indexOf(x) > 0) ?? null,
   );
-  await playbackStartsWithin(world.page, seconds, gone.t);
+  // The card's absence is sampled every SAMPLE_MS while the first frame is an exact transition, and a
+  // bursting fixture plays inside that window: the anchor is pulled back by one sample.
+  await playbackStartsWithin(world.page, seconds, gone.t - SAMPLE_MS);
 });
 
 /** The first frame's picture stops: the surface leaves Playing (an underrun, a drop, a reset). */
