@@ -1,8 +1,11 @@
 // Public surface of the player seam. Feature slices import from here; the
 // media libraries never leak past this directory.
 export type { AudioSyncSupport, LoadOptions, PlayerEngine } from './engine/PlayerEngine';
-export type { EngineState, EngineStateKind } from './connection/engineState';
-export { isStreaming } from './connection/engineState';
+export type { EngineState, EngineStateKind, RetryProgress } from './connection/engineState';
+export { isStreaming, retryOf } from './connection/engineState';
+export { STALLED } from './connection/engineReconnector';
+export { STREAM_ENDED } from './engine/sessionDeps';
+export { EMPTY_STREAM } from './transport/mpegtsConfig';
 export type { StreamEnd, StreamHandle, StreamLimit } from './connection/streamConcurrency';
 export {
   STREAM_LIMIT_MESSAGE,

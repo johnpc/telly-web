@@ -7,6 +7,7 @@ const fake = vi.hoisted(() => {
   const handlers = new Map<string, (...args: unknown[]) => void>();
   const player = {
     currentTime: 0,
+    statisticsInfo: { playerType: 'MSEPlayer', speed: 0 } as { playerType: string; speed?: number },
     on: vi.fn((event: string, handler: (...args: unknown[]) => void) => handlers.set(event, handler)),
     attachMediaElement: vi.fn(),
     detachMediaElement: vi.fn(),
@@ -42,7 +43,30 @@ describe('MpegtsTransport', () => {
     vi.clearAllMocks();
     fake.handlers.clear();
     fake.player.currentTime = 0;
+    fake.player.statisticsInfo = { playerType: 'MSEPlayer', speed: 0 };
     video = document.createElement('video');
+  });
+
+  it('receiving() is the loader’s speed sample: bytes in the last second, nothing while the provider is quiet', async () => {
+    const transport = new MpegtsTransport(undefined, () => Promise.resolve(UNKNOWN_PROBE));
+    expect(transport.receiving()).toBe(false);
+    await transport.load(video, 'http://s/live', { live: true }, listener());
+    expect(transport.receiving()).toBe(false);
+    fake.player.statisticsInfo = { playerType: 'MSEPlayer', speed: 112 };
+    expect(transport.receiving()).toBe(true);
+    fake.player.statisticsInfo = { playerType: 'NativePlayer' };
+    expect(transport.receiving()).toBe(false);
+    transport.stop();
+    expect(transport.receiving()).toBe(false);
+  });
+
+  it('a body that ends before any media arrived (an empty 200) is an EMPTY_STREAM error, not a silent wait', async () => {
+    const transport = new MpegtsTransport(undefined, () => Promise.resolve(UNKNOWN_PROBE));
+    const l = listener();
+    await transport.load(video, 'http://s/live', { live: true }, l);
+    fake.handlers.get('loading_complete')?.();
+    expect(l.calls.slice(1)).toEqual([['error', 'EMPTY_STREAM']]);
+    transport.stop();
   });
 
   it('imports mpegts.js lazily, probes the url and plays a Range-served file as non-live', async () => {
@@ -132,6 +156,7 @@ describe('MpegtsTransport', () => {
     video.dispatchEvent(new Event('play'));
     video.dispatchEvent(new Event('durationchange'));
     expect(play).not.toHaveBeenCalled();
+    fake.handlers.get('media_info')?.({ width: 640, height: 360 });
     fake.handlers.get('loading_complete')?.();
     video.dispatchEvent(new Event('durationchange'));
     expect(play).toHaveBeenCalledTimes(1);

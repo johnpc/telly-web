@@ -46,6 +46,10 @@ describe('mpegts configuration', () => {
     expect(mpegtsErrorMessage('NetworkError', 'HttpStatusCodeInvalid', { msg: '404' })).toBe(
       'NetworkError/HttpStatusCodeInvalid: 404',
     );
+    // A refused request names its status, so the error card can say "HTTP 503 from provider" (C8).
+    expect(
+      mpegtsErrorMessage('NetworkError', 'HttpStatusCodeInvalid', { code: 503, msg: 'Service Unavailable' }),
+    ).toBe('HTTP 503 from provider');
     expect(mpegtsErrorMessage('MediaError', 'MediaMSEError')).toBe('MediaError/MediaMSEError');
   });
 });

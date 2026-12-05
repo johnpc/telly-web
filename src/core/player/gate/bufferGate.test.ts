@@ -232,6 +232,46 @@ describe('bufferGate', () => {
     expect(attachBufferGate(video(1), { live: true }).gate.current.kind).toBe('Starting');
   });
 
+  it('an edge release needs a quarter second ahead: a live HLS edge with nothing ahead holds for the next segment', () => {
+    const edge = video(0.1, 29.4);
+    defineReadOnly(edge, 'duration', 29.5);
+    defineReadOnly(edge, 'paused', false);
+    expect(bufferedToEnd(edge)).toBe(true);
+    const gate = new BufferGate(edge, thresholdsFor('Small'));
+    gate.onPlay();
+    expect(gate.current.kind).toBe('Starting');
+    const shown = video(0.3, 29.2);
+    defineReadOnly(shown, 'duration', 29.5);
+    const released = new BufferGate(shown, thresholdsFor('Small'));
+    released.onPlay();
+    expect(released.current.kind).toBe('Playing');
+  });
+
+  it('two holds in flight (a second play() before the first pause event) are both the gate’s, never the viewer’s', () => {
+    const v = video(0.5);
+    let paused = true;
+    Object.defineProperty(v, 'paused', { configurable: true, get: () => paused });
+    v.play = () => {
+      paused = false;
+      return Promise.resolve();
+    };
+    v.pause = () => {
+      paused = true;
+    };
+    const gate = new BufferGate(v, thresholdsFor('Small'));
+    v.play();
+    gate.onPlay();
+    v.play();
+    gate.onPlay();
+    expect(paused).toBe(true);
+    gate.onPause();
+    gate.onPause();
+    expect(gate.current.kind).toBe('Starting');
+    expect(v.dataset.gate).toBe('Starting');
+    gate.onPause();
+    expect(gate.current.kind).toBe('UserPaused');
+  });
+
   it('a finite file buffered to its end plays out even below the runway', () => {
     const v = video(0.4, 29);
     defineReadOnly(v, 'duration', 29.5);

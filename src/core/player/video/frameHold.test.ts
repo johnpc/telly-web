@@ -106,7 +106,7 @@ describe('FrameHold', () => {
     held();
     store.set(BUFFERING);
     expect(hold.current.kind).toBe('Held');
-    store.set(reconnecting(1, 1));
+    store.set(reconnecting(1, 6, 1));
     expect(hold.current.kind).toBe('Held');
     for (const next of [PLAYING, IDLE, ENDED, errorState('x')]) {
       store.set(BUFFERING);
