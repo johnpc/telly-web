@@ -237,12 +237,13 @@ describe('bufferGate', () => {
     defineReadOnly(edge, 'duration', 29.5);
     defineReadOnly(edge, 'paused', false);
     expect(bufferedToEnd(edge)).toBe(true);
-    const gate = new BufferGate(edge, thresholdsFor('Small'));
+    const growing = (): boolean => false;
+    const gate = new BufferGate(edge, thresholdsFor('Small'), undefined, () => true, growing);
     gate.onPlay();
     expect(gate.current.kind).toBe('Starting');
     const shown = video(0.3, 29.2);
     defineReadOnly(shown, 'duration', 29.5);
-    const released = new BufferGate(shown, thresholdsFor('Small'));
+    const released = new BufferGate(shown, thresholdsFor('Small'), undefined, () => true, growing);
     released.onPlay();
     expect(released.current.kind).toBe('Playing');
   });
@@ -270,6 +271,32 @@ describe('bufferGate', () => {
     expect(v.dataset.gate).toBe('Starting');
     gate.onPause();
     expect(gate.current.kind).toBe('UserPaused');
+  });
+
+  it('a COMPLETE file at its very end is released with nothing ahead, so `ended` can fire; a growing edge is not', () => {
+    // A catch-up archive fast-forwarded to 60.00 of 60.08 s: buffered to the end, 0 s ahead, download finished.
+    const archive = video(0, 60);
+    defineReadOnly(archive, 'duration', 60.08);
+    defineReadOnly(archive, 'paused', false);
+    const done = new BufferGate(
+      archive,
+      thresholdsFor('Small'),
+      undefined,
+      () => true,
+      () => true,
+    );
+    done.onPlay();
+    expect(done.current.kind).toBe('Playing');
+    // The same geometry on a live HLS edge that is still growing: hold for the next segment.
+    const growing = new BufferGate(
+      archive,
+      thresholdsFor('Small'),
+      undefined,
+      () => true,
+      () => false,
+    );
+    growing.onPlay();
+    expect(growing.current.kind).toBe('Starting');
   });
 
   it('a finite file buffered to its end plays out even below the runway', () => {

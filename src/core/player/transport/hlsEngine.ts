@@ -61,7 +61,13 @@ export class HlsTransport implements Transport {
     hls.loadSource(url);
     hls.attachMedia(video);
     this.hls = hls;
-    this.detachGate = attachBufferGate(video, options).detach;
+    // A live playlist keeps growing (an edge release needs a frame ahead); a VOD playlist (ENDLIST) is complete.
+    this.detachGate = attachBufferGate(
+      video,
+      options,
+      () => true,
+      () => hls.latestLevelDetails?.live === false,
+    ).detach;
   }
 
   stop(): void {

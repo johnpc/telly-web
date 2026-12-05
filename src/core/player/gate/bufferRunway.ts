@@ -76,10 +76,12 @@ export function bufferedToEnd(video: HTMLVideoElement): boolean {
 }
 
 /**
- * The least a release at the media's edge needs ahead of the playhead. A live HLS playlist buffered
- * to its edge with NOTHING ahead would play, hit `waiting` at once, hold, be released by the next
- * `progress` and so on four times a second until the next segment lands (seen 2026-12-04 on the
- * catalog's live HLS); a quarter second ahead is a real frame to show.
+ * The least a release at a STILL-GROWING edge needs ahead of the playhead. A live HLS playlist
+ * buffered to its edge with NOTHING ahead would play, hit `waiting` at once, hold, be released by
+ * the next `progress` and so on four times a second until the next segment lands (seen 2026-12-04
+ * on the catalog's live HLS); a quarter second ahead is a real frame to show. It never applies once
+ * the media is complete: a finished file's last few hundredths must play so `ended` can fire — a
+ * catch-up archive fast-forwarded to its end sat paused there forever (CI, 2026-12-05).
  */
 export const EDGE_MIN_SEC = 0.25;
 
@@ -94,7 +96,10 @@ export function runwayReady(
   video: HTMLVideoElement,
   thresholds: BufferThresholds,
   edgeIsFinal = true,
+  /** Nothing more will ever arrive (the download finished, the playlist has its ENDLIST). */
+  complete = true,
 ): boolean {
   const ahead = bufferedAhead(video);
-  return ahead >= thresholds.runwaySec || (edgeIsFinal && ahead >= EDGE_MIN_SEC && bufferedToEnd(video));
+  if (ahead >= thresholds.runwaySec) return true;
+  return edgeIsFinal && (complete || ahead >= EDGE_MIN_SEC) && bufferedToEnd(video);
 }

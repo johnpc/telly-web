@@ -53,7 +53,8 @@ export class MpegtsTransport implements Transport {
     // A live pipe's buffered end is not its end until the download finishes (see `runwayReady`):
     // a provider's one-stream slate does finish, and must play out to Ended to be recognised.
     const finished = wireMpegts(player, lib.Events, listener);
-    this.detachGate = attachBufferGate(video, options, () => !live || finished()).detach;
+    // A finite file's end is real at once; a live pipe's only once it finished. Nothing more arrives after LOADING_COMPLETE.
+    this.detachGate = attachBufferGate(video, options, () => !live || finished(), finished).detach;
     listener.onTracksChanged(NO_TRACKS);
   }
 

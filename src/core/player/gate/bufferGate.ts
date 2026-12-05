@@ -45,6 +45,8 @@ export class BufferGate {
     private readonly runway: RunwayStore = new RunwayStore(),
     /** False while a live pipe is still streaming: its buffered end is not the media's end. */
     private readonly edgeIsFinal: () => boolean = () => true,
+    /** False while more media may still arrive (a live playlist, an unfinished download): an edge release then needs EDGE_MIN_SEC ahead. */
+    private readonly complete: () => boolean = () => true,
   ) {
     // Nothing of the new stream has arrived yet; the element may still report the old one's ranges.
     this.runway.set({ ahead: 0, need: thresholds.runwaySec });
@@ -100,7 +102,7 @@ export class BufferGate {
     const s = this.state;
     if (s.kind !== 'Starting' && s.kind !== 'Holding') return;
     this.publish();
-    if (!runwayReady(this.video, this.thresholds, this.edgeIsFinal())) return this.hold(s);
+    if (!runwayReady(this.video, this.thresholds, this.edgeIsFinal(), this.complete())) return this.hold(s);
     this.state = { kind: 'Playing' };
     this.mark();
     this.stepOverGap();
