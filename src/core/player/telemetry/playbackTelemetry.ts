@@ -7,7 +7,8 @@
 // is a rebuffer and its duration), VIDEO FROZEN when no frame has rendered
 // for FROZEN_VIDEO_MS while the audio clock keeps advancing (a decoder or
 // timestamp stall the position-based StallDetector cannot see), dropped-frame
-// bursts, load errors and notes. Observation only — never drives playback.
+// bursts, load errors, every reconnect attempt and notes. Observation only —
+// never drives playback.
 // Port of Android's `PlaybackTelemetry`; clock and log injected.
 
 /** A second without a frame at broadcast rates (25–60 fps) is a visible freeze. */
@@ -91,6 +92,15 @@ export class PlaybackTelemetry {
 
   onLoadError(cause: string): void {
     this.log(`load error: ${cause}`);
+  }
+
+  /** A retry armed on the reconnect budget (contract C13: every attempt is in the log). */
+  onReconnect(attempt: number, of: number, delayMs: number, cause: string): void {
+    this.log(`reconnect ${attempt}/${of} in ${delayMs}ms: ${cause}`);
+  }
+
+  onReconnectSpent(cause: string): void {
+    this.log(`reconnect budget spent: ${cause}`);
   }
 
   /** Engine kind, codecs, formats: the facts the TiviMate comparison needs. */

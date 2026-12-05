@@ -11,7 +11,7 @@ describe('zapWait', () => {
       expect(zapWaitOf({ kind }, { ahead: 1, need: 6 }, EMPTY, channel(1))).toEqual({ kind: 'Hidden' });
     }
     expect(
-      zapWaitOf({ kind: 'Reconnecting', attempt: 1, epoch: 1 }, { ahead: 1, need: 6 }, EMPTY, null),
+      zapWaitOf({ kind: 'Reconnecting', attempt: 1, of: 6, epoch: 1 }, { ahead: 1, need: 6 }, EMPTY, null),
     ).toEqual({
       kind: 'Hidden',
     });
@@ -22,7 +22,7 @@ describe('zapWait', () => {
 
   it('shows the channel card only when no previous frame is held (first tune)', () => {
     const first = zapWaitOf(
-      { kind: 'Buffering' },
+      { kind: 'Buffering', attempt: 0, of: 0 },
       { ahead: 2.6, need: 6 },
       EMPTY,
       channel(1, { name: 'News One' }),
@@ -34,15 +34,15 @@ describe('zapWait', () => {
       permille: 433,
     });
     const named = zapWaitOf(
-      { kind: 'Buffering' },
+      { kind: 'Buffering', attempt: 0, of: 0 },
       { ahead: 0, need: 12 },
       EMPTY,
       channel(2, { customName: 'Mine' }),
     );
     expect(named.kind === 'Waiting' && named.card?.name).toBe('Mine');
-    const zap = zapWaitOf({ kind: 'Buffering' }, { ahead: 6, need: 6 }, HELD, channel(1));
+    const zap = zapWaitOf({ kind: 'Buffering', attempt: 0, of: 0 }, { ahead: 6, need: 6 }, HELD, channel(1));
     expect(zap).toEqual({ kind: 'Waiting', card: null, label: 'Buffering · 6 s of 6 s', permille: 1000 });
-    expect(zapWaitOf({ kind: 'Buffering' }, { ahead: 0, need: 0 }, EMPTY, null)).toEqual({
+    expect(zapWaitOf({ kind: 'Buffering', attempt: 0, of: 0 }, { ahead: 0, need: 0 }, EMPTY, null)).toEqual({
       kind: 'Waiting',
       card: null,
       label: 'Buffering…',

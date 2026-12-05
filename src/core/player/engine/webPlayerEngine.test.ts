@@ -4,6 +4,7 @@ import { PlaybackTelemetry } from '../telemetry/playbackTelemetry';
 import { ReconnectPolicy } from '../connection/reconnectPolicy';
 import type { Ticker } from '../connection/stallWatchdog';
 import { defineReadOnly, fakeTimeRanges, fire, stubCanvasContext, stubMediaPlayback } from '../testSupport';
+import { forgetProbes, rememberProbe } from '../probe/probeMemo';
 import { NO_TRACKS, type TrackSnapshot } from './trackModels';
 import type { Transport, TransportListener } from '../transport/transport';
 import { createVideoElement } from '../video/videoElement';
@@ -20,6 +21,7 @@ class FakeTransport implements Transport {
   stops = 0;
   listener: TransportListener | null = null;
   selected: unknown[] = [];
+  receiving?: () => boolean;
   load(
     _video: HTMLVideoElement,
     url: string,
@@ -63,6 +65,7 @@ describe('WebPlayerEngine', () => {
 
   beforeEach(() => {
     stubMediaPlayback();
+    forgetProbes();
     transport = new FakeTransport();
     scheduled = [];
     ticks = [];
@@ -113,21 +116,40 @@ describe('WebPlayerEngine', () => {
     expect(transport.stops).toBe(1);
   });
 
-  it('maps element events: waiting → Buffering, ended → Ended', async () => {
+  it('maps element events: waiting → Buffering, ended → Ended for a finite file', async () => {
+    rememberProbe('http://s/1.ts', { ok: true, contentType: 'video/mp2t', contentLength: 1_000 }, Date.now());
     engine.load('http://s/1.ts', { live: true });
     await loaded();
     fire(video, 'playing');
     fire(video, 'waiting');
-    expect(engine.state.kind).toBe('Buffering');
+    expect(engine.state).toEqual({ kind: 'Buffering', attempt: 0, of: 2 });
     fire(video, 'ended');
     expect(engine.state.kind).toBe('Ended');
+    expect(scheduled.filter((s) => s.delayMs < 30_000)).toHaveLength(0);
+  });
+
+  it('a live pipe that ends is a drop: Reconnecting within the first backoff, logged (C5, C13)', async () => {
+    engine.load('http://s/1.ts', { live: true });
+    await loaded();
+    fire(video, 'playing');
+    fire(video, 'ended');
+    expect(engine.state).toEqual({ kind: 'Reconnecting', attempt: 1, of: 2, epoch: 2 });
+    expect(scheduled.map((s) => s.delayMs)).toEqual([30_000, 1_000]);
+    expect(lines).toContain('reconnect 1/2 in 1000ms: STREAM_ENDED');
+    scheduled[1]?.task();
+    await vi.waitFor(() => expect(transport.loads).toEqual(['http://s/1.ts', 'http://s/1.ts']));
+    // The retry's re-tune buffers under the retry's number, so the pill stays until the picture is back.
+    fire(video, 'loadstart');
+    expect(engine.state).toEqual({ kind: 'Buffering', attempt: 1, of: 2 });
+    fire(video, 'playing');
+    expect(engine.state.kind).toBe('Playing');
   });
 
   it('an error arms a backoff retry that re-tunes the same stream on the same budget', async () => {
     engine.load('http://s/1.ts', { live: true });
     await loaded();
     transport.listener?.onError('NetworkError/Exception');
-    expect(engine.state).toEqual({ kind: 'Reconnecting', attempt: 1, epoch: 1 });
+    expect(engine.state).toEqual({ kind: 'Reconnecting', attempt: 1, of: 2, epoch: 1 });
     expect(scheduled.map((s) => s.delayMs)).toEqual([1_000]);
     expect(lines).toContain('load error: NetworkError/Exception');
     scheduled[0]?.task();
@@ -146,10 +168,20 @@ describe('WebPlayerEngine', () => {
     await Promise.resolve();
     expect(transport.loads).toHaveLength(2);
 
+    // One failure per attempt: a second report while the retry is armed is logged, never a second arm.
     transport.listener?.onError('a');
+    transport.listener?.onError('a-again');
+    expect(engine.state).toMatchObject({ kind: 'Reconnecting', attempt: 1 });
+    scheduled.filter((s) => s.delayMs < 30_000)[1]?.task();
+    await vi.waitFor(() => expect(transport.loads).toHaveLength(3));
     transport.listener?.onError('b');
+    scheduled.filter((s) => s.delayMs < 30_000)[2]?.task();
+    await vi.waitFor(() => expect(transport.loads).toHaveLength(4));
     transport.listener?.onError('MEDIA_ERR_DECODE');
     expect(engine.state).toEqual({ kind: 'Error', message: 'MEDIA_ERR_DECODE' });
+    transport.listener?.onError('late');
+    expect(engine.state).toEqual({ kind: 'Error', message: 'MEDIA_ERR_DECODE' });
+    expect(lines).toContain('load error: late');
   });
 
   it('a transport that cannot be built fails onto the reconnect budget', async () => {
@@ -189,24 +221,62 @@ describe('WebPlayerEngine', () => {
     engine.load('http://s/1.ts', { live: true });
     await loaded();
     fire(video, 'playing');
-    defineReadOnly(video, 'paused', false);
     video.currentTime = 5;
-    for (let i = 0; i < 5; i += 1) ticks[0]?.();
+    for (let i = 0; i < 4; i += 1) ticks[0]?.();
     expect(engine.state.kind).toBe('Playing');
     ticks[0]?.();
-    // READY bumped the epoch to 2; the stall arms a retry under it.
-    expect(engine.state).toEqual({ kind: 'Reconnecting', attempt: 1, epoch: 2 });
+    // READY bumped the epoch to 2; the stall arms a retry under it (the 30 s stable check was posted first).
+    expect(engine.state).toEqual({ kind: 'Reconnecting', attempt: 1, of: 2, epoch: 2 });
+    const retries = (): { delayMs: number; task: () => void }[] =>
+      scheduled.filter((s) => s.delayMs < 30_000);
 
-    scheduled[0]?.task();
+    retries()[0]?.task();
     await vi.waitFor(() => expect(transport.loads).toHaveLength(2));
     fire(video, 'waiting');
-    for (let i = 0; i < 15; i += 1) ticks[0]?.();
-    expect(engine.state).toEqual({ kind: 'Reconnecting', attempt: 2, epoch: 2 });
-    scheduled[1]?.task();
+    // Buffering with nothing arriving (no bytes, no buffered growth): wedged after 4 ticks (~8 s).
+    for (let i = 0; i < 4; i += 1) ticks[0]?.();
+    expect(engine.state).toEqual({ kind: 'Reconnecting', attempt: 2, of: 2, epoch: 2 });
+    retries()[1]?.task();
     await vi.waitFor(() => expect(transport.loads).toHaveLength(3));
     fire(video, 'waiting');
-    for (let i = 0; i < 15; i += 1) ticks[0]?.();
+    for (let i = 0; i < 4; i += 1) ticks[0]?.();
     expect(engine.state).toEqual({ kind: 'Error', message: STALLED });
+    expect(lines).toContain('reconnect budget spent: STREAM_STALLED');
+  });
+
+  it('a user pause is never a stall, and buffering while bytes arrive is the gate at work', async () => {
+    transport.receiving = () => true;
+    engine.load('http://s/1.ts', { live: true });
+    await loaded();
+    fire(video, 'playing');
+    fire(video, 'waiting');
+    for (let i = 0; i < 10; i += 1) ticks[0]?.();
+    expect(engine.state.kind).toBe('Buffering');
+    delete transport.receiving;
+    engine.pause();
+    for (let i = 0; i < 10; i += 1) ticks[0]?.();
+    expect(engine.state.kind).toBe('Buffering');
+    expect(scheduled.filter((s) => s.delayMs < 30_000)).toHaveLength(0);
+  });
+
+  it('a picture that stops mid-play is held over the element until it is back (the resume wait shows a bar, not a card)', async () => {
+    const host = document.createElement('div');
+    engine.moveVideoTo(host);
+    const canvas = host.querySelector('canvas');
+    expect(canvas).not.toBeNull();
+    stubCanvasContext(canvas as HTMLCanvasElement, { drawImage: () => undefined });
+    defineReadOnly(video, 'readyState', 4);
+    defineReadOnly(video, 'videoWidth', 1280);
+    defineReadOnly(video, 'videoHeight', 720);
+    engine.load('http://s/1.ts', { live: true });
+    await loaded();
+    fire(video, 'playing');
+    expect(engine.heldFrame.kind).toBe('Empty');
+    fire(video, 'waiting');
+    expect(engine.heldFrame.kind).toBe('Held');
+    expect(engine.state.kind).toBe('Buffering');
+    fire(video, 'playing');
+    expect(engine.heldFrame.kind).toBe('Empty');
   });
 
   it('pause/play toggle the paused flag and notify; load resets it', async () => {
@@ -339,13 +409,15 @@ describe('WebPlayerEngine', () => {
     transport.listener?.onError('drop');
     expect(engine.state.kind).toBe('Reconnecting');
     expect(engine.heldFrame.kind).toBe('Empty');
-    scheduled[0]?.task();
+    const retries = (): { delayMs: number; task: () => void }[] =>
+      scheduled.filter((s) => s.delayMs < 30_000);
+    retries()[0]?.task();
     await vi.waitFor(() => expect(transport.loads).toHaveLength(2));
     expect(engine.heldFrame.kind).toBe('Held');
     transport.listener?.onError('again');
-    expect(engine.state).toEqual({ kind: 'Reconnecting', attempt: 2, epoch: 2 });
+    expect(engine.state).toEqual({ kind: 'Reconnecting', attempt: 2, of: 2, epoch: 2 });
     expect(engine.heldFrame.kind).toBe('Held');
-    scheduled[1]?.task();
+    retries()[1]?.task();
     await vi.waitFor(() => expect(transport.loads).toHaveLength(3));
     transport.listener?.onError('spent');
     expect(engine.state).toEqual({ kind: 'Error', message: 'spent' });

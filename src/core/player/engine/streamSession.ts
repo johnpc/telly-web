@@ -1,40 +1,24 @@
 // One tuned stream's lifecycle inside the engine (the half of Android's
 // `Media3PlayerEngine` that talks to the reconnector): begin → tune through
-// the transport → READY resets the budget; an error or a watchdog stall arms
-// a retry that re-tunes the SAME url on the SAME budget; `end` retires
-// everything. Every connection-state write goes through the one store. The
-// session also holds the engine's seat in the `Provider stream limit`
-// registry (`StreamSlot`): an end that proves the one-stream line surfaces
-// `STREAM_LIMITED` instead of a retry, and a tune that would be the second
-// stream on a Limited host is refused before it connects. The zap frame hold
-// is captured here, right before a (re)tune takes the element's picture away.
+// the transport → READY retires any armed retry; an error, a watchdog stall or
+// a live pipe that ends arms a retry that re-tunes the SAME url on the SAME
+// budget; `end` retires everything. Every connection-state write goes through
+// the one store. The session also holds the engine's seat in the `Provider
+// stream limit` registry (`StreamSlot`): an end that proves the one-stream
+// line surfaces `STREAM_LIMITED` instead of a retry, and a tune that would be
+// the second stream on a Limited host is refused before it connects. The zap
+// frame hold is captured here, right before a (re)tune takes the element's
+// picture away and when a playing picture stops for an underrun.
 import type { LoadOptions } from './PlayerEngine';
 import { ActiveStream } from '../connection/activeStream';
-import type { EngineReconnector } from '../connection/engineReconnector';
-import { BUFFERING, ENDED, PLAYING, type EngineStateStore } from '../connection/engineState';
-import { STREAM_LIMITED, type StreamConcurrency } from '../connection/streamConcurrency';
+import { buffering, ENDED, PLAYING } from '../connection/engineState';
+import { STREAM_LIMITED } from '../connection/streamConcurrency';
 import { StreamSlot } from '../connection/streamSlot';
-import { streamLabel, type PlaybackTelemetry } from '../telemetry/playbackTelemetry';
-import type { StreamTuner } from '../transport/streamTuner';
-import type { TrackSnapshot } from './trackModels';
+import { streamLabel } from '../telemetry/playbackTelemetry';
+import { type SessionDeps, STREAM_ENDED } from './sessionDeps';
 import { messageOf, type TransportListener } from '../transport/transport';
-import type { VideoFeed } from '../telemetry/videoFeed';
 
-export interface SessionDeps {
-  tuner: StreamTuner;
-  reconnector: EngineReconnector;
-  store: EngineStateStore;
-  feed: VideoFeed;
-  telemetry: PlaybackTelemetry | null;
-  videoOf: () => HTMLVideoElement | null;
-  onTracks: (snapshot: TrackSnapshot) => void;
-  /** The stream is bound and wanted: start the element. */
-  onTuned: (video: HTMLVideoElement) => void;
-  /** The `Provider stream limit` registry; the app's one instance unless a test injects its own. */
-  concurrency?: StreamConcurrency | undefined;
-  /** The engine's `Zap frame hold` (`FrameHold.capture`); tests without a picture leave it out. */
-  frames?: { capture(video: HTMLVideoElement): void } | undefined;
-}
+export { type SessionDeps, STREAM_ENDED } from './sessionDeps';
 
 export class StreamSession {
   private readonly active = new ActiveStream();
@@ -58,7 +42,7 @@ export class StreamSession {
     this.deps.telemetry?.onLoad(streamLabel(url));
     this.slot.close('Closed');
     if (this.slot.refuses(url, options)) return this.refuse();
-    this.deps.store.set(BUFFERING);
+    this.deps.store.set(this.waiting());
     void this.tune(url, options);
   }
 
@@ -71,27 +55,48 @@ export class StreamSession {
     this.slot.close('Closed');
   }
 
-  /** READY: the budget resets so a drop hours later starts fresh. */
+  /** READY: a retry armed meanwhile is retired; the budget renews after 30 s of stable play. */
   onReady(): void {
-    this.deps.reconnector.reset();
+    this.deps.reconnector.onReady();
     this.deps.feed.onReady();
     this.deps.store.set(PLAYING);
   }
 
-  /** The element reached the end of its media: a slate on a one-stream line, or the stream's own end. */
-  onEnded(): void {
-    this.deps.store.set(this.slot.close('Ended') ? STREAM_LIMITED : ENDED);
+  /** loadstart / waiting / seeking: a playing picture that stops is held (the resume wait shows a bar, not a card). */
+  onBuffering(): void {
+    const video = this.deps.videoOf();
+    if (video !== null && this.deps.store.get().kind === 'Playing') this.deps.frames?.capture(video);
+    this.deps.store.set(this.waiting());
   }
 
+  /** The element reached the end of its media: a slate on a one-stream line, a dropped live pipe (reconnect), or a file's own end. */
+  onEnded(): void {
+    const live = this.slot.live;
+    if (this.slot.close('Ended')) return this.deps.store.set(STREAM_LIMITED);
+    if (live && this.last !== null) return this.fail(STREAM_ENDED);
+    this.deps.store.set(ENDED);
+  }
+
+  /** One failure per attempt: a library and the element often report the same fault twice (an empty
+   *  body is EMPTY_STREAM and then MEDIA_ERR_SRC_NOT_SUPPORTED), so a retry that is armed and waiting,
+   *  or a spent budget, is never kicked again; once the retry has fired its own failure counts. */
   fail(message: string): void {
     if (this.last === null) return;
     this.deps.telemetry?.onLoadError(message);
+    const { kind } = this.deps.store.get();
+    const armed = kind === 'Reconnecting' && this.deps.reconnector.loading === 0;
+    if (armed || kind === 'Error') return;
     if (this.slot.close('Error')) return this.deps.store.set(STREAM_LIMITED);
     this.deps.store.set(this.deps.reconnector.onError(message, () => this.retry()));
   }
 
   onStall(): void {
     if (this.last !== null) this.deps.store.set(this.deps.reconnector.onStall(() => this.retry()));
+  }
+
+  /** Buffering, labelled with the retry whose re-tune is loading (0 = a fresh tune). */
+  private waiting(): ReturnType<typeof buffering> {
+    return buffering(this.deps.reconnector.loading, this.deps.reconnector.of);
   }
 
   /** The provider is known to carry one stream and another is open: no connection, the honest state. */

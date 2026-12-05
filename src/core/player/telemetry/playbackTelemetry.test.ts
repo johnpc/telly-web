@@ -61,8 +61,16 @@ describe('PlaybackTelemetry', () => {
     telemetry.onDroppedFrames(2, 1_000);
     telemetry.onDroppedFrames(12, 1_000);
     telemetry.onLoadError('MEDIA_ERR_NETWORK');
+    telemetry.onReconnect(2, 6, 2_000, 'STREAM_STALLED');
+    telemetry.onReconnectSpent('STREAM_STALLED');
     telemetry.note('engine mpegts');
-    expect(lines).toEqual(['dropped 12 frames in 1000ms', 'load error: MEDIA_ERR_NETWORK', 'engine mpegts']);
+    expect(lines).toEqual([
+      'dropped 12 frames in 1000ms',
+      'load error: MEDIA_ERR_NETWORK',
+      'reconnect 2/6 in 2000ms: STREAM_STALLED',
+      'reconnect budget spent: STREAM_STALLED',
+      'engine mpegts',
+    ]);
   });
 
   it('stream labels keep the host and last segment, never credentials or tokens', () => {

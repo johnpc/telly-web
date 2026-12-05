@@ -153,12 +153,12 @@ describe('CatchupPlayback', () => {
     catchup.enter(yesterday, false);
     catchup.seekBy(30_000);
     expect(engine.seekTo).toHaveBeenCalledTimes(1);
-    engine.setState({ kind: 'Buffering' });
+    engine.setState({ kind: 'Buffering', attempt: 0, of: 0 });
     engine.positionMs = 0;
     engine.setState({ kind: 'Playing' });
     expect(engine.seekTo).toHaveBeenCalledTimes(2);
     expect(engine.seekTo).toHaveBeenLastCalledWith(30_000);
-    engine.setState({ kind: 'Buffering' });
+    engine.setState({ kind: 'Buffering', attempt: 0, of: 0 });
     engine.setState({ kind: 'Playing' });
     expect(engine.seekTo).toHaveBeenCalledTimes(2);
     catchup.seekBy(5_000);

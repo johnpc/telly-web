@@ -6,7 +6,10 @@
 // long the first frame took, how often it stalled, how many frames the
 // decoder dropped and the last error the player saw. ONE owner: the recorder
 // writes, the Stream-info overlay and the diagnostics report read. Never
-// drives playback.
+// drives playback. `sourceRate` is the one number that explains a slow
+// provider (contract C10): media seconds delivered per wall second since the
+// first frame — 0.7 means the source is slower than real time and playback
+// must rebuffer no matter what the player does.
 
 export interface PlaybackSessionSummary {
   channelNumber: number;
@@ -27,7 +30,26 @@ export interface PlaybackSessionSummary {
   droppedFrames: number;
   /** The last hls.js / media / engine error of this session. */
   lastError: string | null;
+  /** Media seconds received per wall second since the first frame; null until RATE_WINDOW_MS have passed. */
+  sourceRate: number | null;
   startedAtMs: number;
+}
+
+/** The first frame's wall time and buffered end, from which `sourceRate` is measured. */
+export interface RateOrigin {
+  wallMs: number;
+  bufferedEndMs: number;
+}
+
+/** A rate needs this much play to mean anything (a pre-roll burst reads as 3× for a few seconds). */
+export const RATE_WINDOW_MS = 10_000;
+
+/** Media seconds per wall second since `origin`, rounded; null inside the window or without an origin. */
+export function sourceRateOf(origin: RateOrigin | null, nowMs: number, bufferedEndMs: number): number | null {
+  if (origin === null) return null;
+  const elapsed = nowMs - origin.wallMs;
+  if (elapsed < RATE_WINDOW_MS) return null;
+  return Math.round(((bufferedEndMs - origin.bufferedEndMs) / elapsed) * 100) / 100;
 }
 
 export function emptySession(
@@ -50,6 +72,7 @@ export function emptySession(
     stalls: 0,
     droppedFrames: 0,
     lastError: null,
+    sourceRate: null,
     startedAtMs,
   };
 }

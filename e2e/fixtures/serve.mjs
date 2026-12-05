@@ -12,15 +12,21 @@
 // still work (the container sniff reads the first 1504 bytes); playlists, EPG,
 // logos and MP4 are never paced. The mode is announced on every `.ts` response
 // as `X-Fixture-Throttle: realtime; preroll=N` so a leg can prove its server.
+//
+// Misbehaving providers need no env: `/broken/*`, `/flaky/*`, `/nocors/*`
+// (playlist faults, ./misbehaving.mjs) and the path-addressed stream fault
+// catalog `/iffy/<profile>/…` (./iffy/router.mjs, docs/stream-resilience.md).
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
+import { createIffy } from './iffy/router.mjs';
+import { misbehavingProviders, withoutCors } from './misbehaving.mjs';
+import { alignDown, bytesPerSecondOf } from './tsRate.mjs';
 
 const ROOT = new URL('./site/', import.meta.url).pathname;
 const PORT = Number(process.env.FIXTURE_PORT ?? 8090);
 const THROTTLED = process.env.FIXTURE_THROTTLE === 'realtime';
 const PREROLL_SEC = Number(process.env.FIXTURE_PREROLL_SEC ?? 0);
-const TS_PACKET = 188;
 const TICK_MS = 100;
 const TYPES = {
   '.m3u': 'audio/x-mpegurl',
@@ -33,45 +39,17 @@ const TYPES = {
   '.html': 'text/html',
 };
 
-// ---- real-time pacing -------------------------------------------------------
-/** Seconds between the first and last PCR of the stream's PCR PID (what the muxer clocked the file at). */
-function pcrSpanSec(buf) {
-  let pid = -1;
-  let first = -1;
-  let last = -1;
-  for (let i = 0; i + TS_PACKET <= buf.length; i += TS_PACKET) {
-    if (buf[i] !== 0x47) break;
-    const hasAdaptation = (buf[i + 3] & 0x20) !== 0;
-    if (!hasAdaptation || buf[i + 4] === 0 || (buf[i + 5] & 0x10) === 0) continue;
-    const thisPid = ((buf[i + 1] & 0x1f) << 8) | buf[i + 2];
-    // 33-bit PCR base: multiply, never shift, past bit 31.
-    const base =
-      buf[i + 6] * 2 ** 25 + buf[i + 7] * 2 ** 17 + buf[i + 8] * 2 ** 9 + buf[i + 9] * 2 + (buf[i + 10] >> 7);
-    if (pid < 0) {
-      pid = thisPid;
-      first = base;
-    }
-    if (thisPid === pid) last = base;
-  }
-  return pid < 0 ? null : (last - first) / 90_000;
-}
-
+// ---- real-time pacing (FIXTURE_THROTTLE) -------------------------------------
 const rates = new Map();
 /** Bytes per second of a `.ts` fixture, computed once from its PCR span. */
 function bytesPerSecond(path) {
   const known = rates.get(path);
   if (known !== undefined) return known;
-  const buf = readFileSync(path);
-  const span = pcrSpanSec(buf);
-  if (span === null || span <= 0) throw new Error(`${path}: no PCR; cannot pace at real-time rate`);
-  const rate = buf.length / span;
+  const rate = bytesPerSecondOf(readFileSync(path), path);
   rates.set(path, rate);
-  console.info(`paced ${path.slice(ROOT.length)}: ${span.toFixed(1)} s, ${(rate / 1024).toFixed(1)} KB/s`);
+  console.info(`paced ${path.slice(ROOT.length)}: ${(rate / 1024).toFixed(1)} KB/s`);
   return rate;
 }
-
-/** Largest offset ≤ `n` that ends on a TS packet boundary of the file (`fileStart` is the slice's offset). */
-const alignDown = (n, fileStart) => n - ((fileStart + n) % TS_PACKET);
 
 /** Writes `buf` (bytes `fileStart..` of the file) at `rate` B/s after an instant pre-roll; stops when the client goes. */
 function pace(res, buf, fileStart, rate) {
@@ -101,63 +79,11 @@ function sendBody(res, path, start, end) {
   pace(res, readFileSync(path).subarray(start, end + 1), start, bytesPerSecond(path));
 }
 
-// ---- misbehaving providers (the @playlist-diagnostics leg) -----------------
-// Real IPTV failures a static file cannot express. `/control/break` flips the
-// flaky playlist from working to 403 so a scenario can prove the stored
-// "last load failure" the way a provider actually produces it: it worked
-// when the playlist was added, and stopped working later.
-let flakyBroken = false;
-
-/** A playlist URL shaped like an Xtream credential path, so redaction is provable. */
-const CREDENTIAL_PATH = '/live/johnny/s3cret/1.m3u';
-const PLAYLIST_FILE = join(ROOT, 'playlist.m3u');
-const m3u = () => readFileSync(PLAYLIST_FILE);
-
-const FORBIDDEN = { status: 403, type: 'text/plain', body: () => 'Forbidden' };
-const BROKEN = {
-  '/broken/403.m3u': FORBIDDEN,
-  '/broken/login.m3u': {
-    status: 200,
-    type: 'text/html',
-    body: () => '<!DOCTYPE html>\n<html><body>Please log in</body></html>\n',
-  },
-  '/broken/empty.m3u': { status: 200, type: 'audio/x-mpegurl', body: () => '' },
-  '/broken/no-channels.m3u': { status: 200, type: 'audio/x-mpegurl', body: () => '#EXTM3U\n' },
-  '/flaky/playlist.m3u': {
-    status: 200,
-    type: 'audio/x-mpegurl',
-    body: () => m3u(),
-    broken: () => flakyBroken,
-  },
-  [CREDENTIAL_PATH]: { status: 200, type: 'audio/x-mpegurl', body: () => m3u() },
-};
-
-/** True when the request was a misbehaving-provider fixture and has been answered. */
-function serveBroken(pathname, res) {
-  if (pathname === '/control/break') {
-    flakyBroken = true;
-    return !!res.writeHead(200, { 'Content-Type': 'text/plain' }).end('broken');
-  }
-  const fixture = BROKEN[pathname];
-  if (fixture === undefined) return false;
-  const answer = fixture.broken?.() ? FORBIDDEN : fixture;
-  res.writeHead(answer.status, { 'Content-Type': answer.type });
-  res.end(answer.body());
-  return true;
-}
-
-/** `/nocors/<file>`: the same file with NO CORS headers — a browser-blocked provider. */
-function withoutCors(pathname, res) {
-  if (!pathname.startsWith('/nocors/')) return null;
-  for (const header of [
-    'Access-Control-Allow-Origin',
-    'Access-Control-Allow-Headers',
-    'Access-Control-Expose-Headers',
-  ]) {
-    res.removeHeader(header);
-  }
-  return pathname.slice('/nocors'.length);
-}
+// ---- the fault catalog's source: News One re-encoded with a 2 s GOP (keyframe-aligned HLS segments) --
+const SOURCE = new URL('./streams/iffy-source.ts', import.meta.url).pathname;
+const sourceBytes = readFileSync(SOURCE);
+const iffy = createIffy(sourceBytes, bytesPerSecondOf(sourceBytes, SOURCE));
+const misbehaving = misbehavingProviders(ROOT);
 
 createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
@@ -167,10 +93,10 @@ createServer((req, res) => {
     'Access-Control-Expose-Headers',
     'Content-Length, Content-Range, Accept-Ranges, X-Fixture-Throttle',
   );
-  if (serveBroken(url.pathname, res)) return undefined;
+  if (req.method === 'OPTIONS') return res.writeHead(204).end();
+  if (misbehaving.serve(url.pathname, res) || iffy(req, res, url.pathname)) return undefined;
   const plain = withoutCors(url.pathname, res) ?? decodeURIComponent(url.pathname);
   const path = normalize(join(ROOT, plain));
-  if (req.method === 'OPTIONS') return res.writeHead(204).end();
   if (!path.startsWith(ROOT) || !existsSync(path) || statSync(path).isDirectory())
     return res.writeHead(404).end();
   const size = statSync(path).size;

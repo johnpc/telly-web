@@ -16,6 +16,8 @@
     "fixtures:serve": "node e2e/fixtures/serve.mjs",
     "e2e": "bddgen && playwright test",
     "e2e:throttled": "E2E_TAG=playback-throttled FIXTURE_THROTTLE=realtime FIXTURE_PREROLL_SEC=2 npm run e2e --",
+    "e2e:resilience": "E2E_TAG=stream-resilience npm run e2e --",
+    "fixtures:conformance": "python3 -I ../telly-iffy/tools/iffy-stream/conformance.py http://127.0.0.1:8090",
     "e2e:ui": "bddgen && playwright test --ui",
     "quality": "bash scripts/quality.sh",
     "package:tizen": "bash platforms/tizen/package.sh",

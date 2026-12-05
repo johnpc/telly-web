@@ -12,10 +12,11 @@ describe('ReconnectPolicy', () => {
     expect(policy.attempt).toBe(6);
   });
 
-  it('uses the Android defaults (6 attempts, 1 s base, 30 s cap)', () => {
+  it('uses the contract defaults (C13): 4 attempts at 1, 2, 4, 8 s — 15 s of backoff in all', () => {
     const policy = new ReconnectPolicy();
-    const delays = Array.from({ length: 7 }, () => policy.nextDelayMs());
-    expect(delays).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, 30_000, null]);
+    expect(policy.budget).toBe(4);
+    const delays = Array.from({ length: 5 }, () => policy.nextDelayMs());
+    expect(delays).toEqual([1_000, 2_000, 4_000, 8_000, null]);
   });
 
   it('reset restores the full budget after a successful reconnect', () => {

@@ -91,7 +91,7 @@ describe('VodPlaybackViewModel', () => {
     const { vm, deps, exits } = await started();
     deps.engine.durationMs = 30_000;
     deps.rows.set('bunny', { itemKey: 'bunny', positionMs: 1, durationMs: 30_000, updatedAtMs: 0 });
-    deps.engine.setState({ kind: 'Buffering' });
+    deps.engine.setState({ kind: 'Buffering', attempt: 0, of: 0 });
     deps.engine.setState({ kind: 'Ended' });
     await flush();
     expect(deps.rows.has('bunny')).toBe(false);

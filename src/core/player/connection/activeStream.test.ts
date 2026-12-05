@@ -10,7 +10,7 @@ describe('ActiveStream', () => {
     expect(active.current).toBe('http://s/1.ts');
     expect(active.isCurrent('http://s/1.ts', PLAYING, false)).toBe(true);
     expect(active.isCurrent('http://s/1.ts', BUFFERING, false)).toBe(true);
-    expect(active.isCurrent('http://s/1.ts', reconnecting(1, 0), false)).toBe(true);
+    expect(active.isCurrent('http://s/1.ts', reconnecting(1, 6, 0), false)).toBe(true);
     expect(active.isCurrent('http://s/2.ts', PLAYING, false)).toBe(false);
   });
 

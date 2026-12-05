@@ -26,15 +26,3 @@ export function NumberEntryPill({ digits }: { digits: string }): JSX.Element {
     </div>
   );
 }
-
-/** Transient "Reconnecting…" pill over the frozen last frame while the engine re-prepares a dropped stream. */
-export function ReconnectingPill(): JSX.Element {
-  return (
-    <div
-      className="absolute top-[3rem] left-[3rem] rounded-[0.75rem] bg-telly-badge-fill px-[1.75rem] py-[1rem] text-[1.875rem] text-white"
-      data-testid="reconnecting"
-    >
-      Reconnecting…
-    </div>
-  );
-}
