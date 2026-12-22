@@ -17,11 +17,11 @@ into a TV; on a phone a soft D-pad is offered. There is no backend and there are
 telly is three native apps and one landing page, built from the same Gherkin
 acceptance specs so the guide, keys and settings behave the same everywhere.
 
-| Platform | Repo | Get it |
-| --- | --- | --- |
-| Android TV | [johnpc/telly](https://github.com/johnpc/telly) | [GitHub Releases](https://github.com/johnpc/telly/releases/latest) — sideload the APK |
-| iPhone, iPad, Apple TV | [johnpc/telly-apple](https://github.com/johnpc/telly-apple) | [App Store](https://apps.apple.com/us/app/telly-iptv-player/id6813536595) |
-| **Web** (this repo — any browser, Xbox, LG webOS, Samsung Tizen) | [johnpc/telly-web](https://github.com/johnpc/telly-web) | [telly.jpc.io](https://telly.jpc.io/) |
+| Platform                                                         | Repo                                                        | Get it                                                                                |
+| ---------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Android TV                                                       | [johnpc/telly](https://github.com/johnpc/telly)             | [GitHub Releases](https://github.com/johnpc/telly/releases/latest) — sideload the APK |
+| iPhone, iPad, Apple TV                                           | [johnpc/telly-apple](https://github.com/johnpc/telly-apple) | [App Store](https://apps.apple.com/us/app/telly-iptv-player/id6813536595)             |
+| **Web** (this repo — any browser, Xbox, LG webOS, Samsung Tizen) | [johnpc/telly-web](https://github.com/johnpc/telly-web)     | [telly.jpc.io](https://telly.jpc.io/)                                                 |
 
 Landing page with getting-started steps and screenshots: **[tellyapp.jpc.io](https://tellyapp.jpc.io)**
 ([johnpc/telly-website](https://github.com/johnpc/telly-website)).
